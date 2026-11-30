@@ -40,7 +40,8 @@
     return fim("Conexão cancelada", "A rede não autorizou: " + (q.get("error_description") || q.get("error")));
   }
   const code = q.get("code"), state = q.get("state");
-  const rede = q.get("rede") || "tiktok";
+  // O Google volta com ?scope=https://www.googleapis.com/... ; a TikTok volta com ?scopes=...
+  const rede = q.get("rede") || ((q.get("scope") || "").includes("googleapis.com") ? "youtube" : "tiktok");
   if (!code || !state) return fim("Link incompleto", "Abra a conexão de novo pelo painel.");
 
   try {
