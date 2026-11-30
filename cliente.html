@@ -165,12 +165,18 @@ async function loadFeed(){
       : `<div class="empty">Link inválido. Peça o link certo pra Luciana.</div>`;
     return;
   }
-  const [{ data, error }, canais] = await Promise.all([
+  const [{ data, error }, canais, opcoesTT] = await Promise.all([
     postaAiClient.rpc('posta_ai_client_feed', { p_token: TOKEN }),
     postaAiClient.rpc('posta_ai_client_canais_posts', { p_token: TOKEN }),
+    postaAiClient.rpc('posta_ai_client_opcoes_tiktok', { p_token: TOKEN }),
   ]);
   CANAIS_POST = {};
   (canais.data || []).forEach(c => { CANAIS_POST[c.post_id] = c; });
+  OPCOES_TT = {};
+  (opcoesTT.data || []).forEach(o => { OPCOES_TT[o.post_id] = o.opcoes_tiktok; });
+  // creator_info só quando algum post pendente vai para o TikTok (exigência da TikTok: dado ao vivo)
+  const precisaTT = (data || []).some(p => (p.status === 'em_aprovacao' || p.status === 'ajuste_pedido') && vaiProTiktok(p));
+  TIKTOK_INFO = precisaTT ? await carregarTiktok() : null;
   if(error){
     appEl.innerHTML = `<div class="empty">Não consegui abrir seu conteúdo. Esse link pode ter expirado — pede um novo pra Luciana.</div>`;
     return;
@@ -179,6 +185,8 @@ async function loadFeed(){
 }
 
 function render(posts){
+  FEED_POR_ID = {};
+  posts.forEach(p => { FEED_POR_ID[p.id] = p; });
   if(posts.length && posts[0].assinatura_padrao !== undefined){
     // brand label não vem no feed; mantém genérico
   }
@@ -226,6 +234,7 @@ function render(posts){
 
   appEl.innerHTML = html;
   ligarGalerias();
+  pending.forEach(p => atualizarTiktok(p.id));
 }
 
 // Galeria com swipe horizontal + contador. Antes os assets eram empilhados na
@@ -315,6 +324,7 @@ function postCard(p){
       <div class="muted" style="font-size:12px;margin-top:4px;">Só mudou o texto? Edite aqui em cima e clique em Aprovar — fica aprovado na hora, não precisa pedir nada.</div>
     </div>
     ${blocoCanais(p)}
+    <div class="tiktok-bloco">${blocoTiktok(p)}</div>
     ${comments ? `<div style="margin-bottom:12px;">${comments}</div>` : ''}
     <div class="field">
       <label>${fi.label}</label>
@@ -365,7 +375,150 @@ async function mudarCanais(postId, cb){
     return;
   }
   if(CANAIS_POST[postId]) CANAIS_POST[postId].canais_desligados = desligados;
+  const post = FEED_POR_ID[postId];
+  if(post){
+    if(vaiProTiktok(post) && !TIKTOK_INFO) TIKTOK_INFO = await carregarTiktok();
+    card.querySelector('.tiktok-bloco').innerHTML = blocoTiktok(post);
+    atualizarTiktok(postId);
+  }
   toast('Redes atualizadas');
+}
+
+// ---------- TIKTOK: opções da cliente (D3, 30/11/2026) ----------
+// Content Sharing Guidelines da TikTok (lidas em 30/11/2026): mostrar a conta, privacidade escolhida à
+// mão (sem padrão), comentário/dueto/stitch desligados por padrão, divulgação comercial e a declaração
+// de consentimento antes de publicar. Só aparece no modo 'direto'; no 'rascunho' a escolha é no app.
+var TIKTOK_INFO = null, OPCOES_TT = {}, FEED_POR_ID = {};
+const PRIV_TT = {
+  PUBLIC_TO_EVERYONE: 'Todo mundo',
+  MUTUAL_FOLLOW_FRIENDS: 'Amigos (quem você segue e te segue)',
+  FOLLOWER_OF_CREATOR: 'Seguidores',
+  SELF_ONLY: 'Só eu',
+};
+const LINK_MUSICA = 'https://www.tiktok.com/legal/page/global/music-usage-confirmation/en';
+const LINK_BC = 'https://www.tiktok.com/legal/page/global/bc-policy/en';
+
+function vaiProTiktok(p){
+  const c = CANAIS_POST[p.id];
+  return p.formato === 'reel' && !!c && (c.canais_possiveis || []).includes('tiktok')
+    && !(c.canais_desligados || []).includes('tiktok');
+}
+
+async function carregarTiktok(){
+  try {
+    const r = await fetch(POSTA_AI_SUPABASE_URL + '/functions/v1/tiktok-criador', {
+      method: 'POST',
+      headers: { 'Content-Type':'application/json', 'Authorization':'Bearer ' + POSTA_AI_SUPABASE_ANON_KEY, 'apikey': POSTA_AI_SUPABASE_ANON_KEY },
+      body: JSON.stringify({ token: TOKEN }),
+    });
+    return await r.json();
+  } catch(e){ return { erro: 'sem conexão com o TikTok agora' }; }
+}
+
+function blocoTiktok(p){
+  if(!vaiProTiktok(p)) return '';
+  const i = TIKTOK_INFO;
+  if(!i || i.conectado === false) return '';
+  const conta = esc(i.apelido || 'conta da marca');
+  if(i.modo !== 'direto'){
+    return `<div class="field"><label>TikTok</label><div class="muted">Vai como <b>rascunho</b> para o app do TikTok de <b>${conta}</b>. Quem e o que pode (privacidade, comentários, dueto) você escolhe lá na hora de postar.</div></div>`;
+  }
+  if(i.erro) return `<div class="field"><label>TikTok</label><div class="muted" style="color:var(--vermelho);">Não consegui falar com o TikTok agora (${esc(i.erro)}). Recarregue a página antes de aprovar.</div></div>`;
+  if(i.bloqueado) return `<div class="field tt-form" data-bloqueado="1"><label>TikTok</label><div class="muted" style="color:var(--vermelho);">A conta ${conta} não pode publicar mais agora (limite do TikTok). Tente de novo mais tarde.</div></div>`;
+
+  const s = OPCOES_TT[p.id] || {};
+  const dur = (p.assets || []).find(a => a.tipo === 'video')?.duracao;
+  const longo = i.max_video_post_duration_sec && dur && Number(dur) > i.max_video_post_duration_sec;
+  const chk = (k, rotulo, desligadoNoApp) => {
+    const marcado = !desligadoNoApp && s.privacy_level && s['disable_' + k] === false;
+    return `<label style="display:flex;align-items:center;gap:6px;text-transform:none;font-weight:600;margin:0;${desligadoNoApp ? 'opacity:.45;' : ''}" ${desligadoNoApp ? `title="Desligado nas configurações do app do TikTok"` : ''}>
+      <input type="checkbox" class="tt-allow" data-k="${k}" ${marcado ? 'checked' : ''} ${desligadoNoApp ? 'disabled' : ''} onchange="atualizarTiktok('${p.id}')"> ${rotulo}</label>`;
+  };
+  const comercial = !!(s.brand_organic_toggle || s.brand_content_toggle);
+  return `<div class="field tt-form" data-longo="${longo ? 1 : 0}" style="border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;">
+    <label>Publicar no TikTok</label>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+      ${i.avatar ? `<img src="${esc(i.avatar)}" alt="" style="width:28px;height:28px;border-radius:50%;">` : ''}
+      <div>Vai sair na conta <b>${conta}</b>${i.usuario ? ` <span class="muted">@${esc(i.usuario)}</span>` : ''}</div>
+    </div>
+    ${longo ? `<div class="muted" style="color:var(--vermelho);margin-bottom:8px;">Este vídeo tem ${Math.round(dur)} s e esta conta aceita até ${i.max_video_post_duration_sec} s no TikTok. Desmarque o TikTok ou peça um corte.</div>` : ''}
+    <div style="margin-bottom:10px;">
+      <div class="muted" style="margin-bottom:4px;">Quem pode ver este vídeo</div>
+      <select class="tt-priv" onchange="atualizarTiktok('${p.id}')" style="width:100%;">
+        <option value="" ${s.privacy_level ? '' : 'selected'} disabled>Escolha…</option>
+        ${(i.privacy_level_options || []).map(o => `<option value="${esc(o)}" ${s.privacy_level === o ? 'selected' : ''}>${esc(PRIV_TT[o] || o)}</option>`).join('')}
+      </select>
+    </div>
+    <div class="muted" style="margin-bottom:4px;">Permitir que as pessoas</div>
+    <div class="row" style="gap:14px;flex-wrap:wrap;margin-bottom:10px;">
+      ${chk('comment', 'Comentem', i.comment_disabled)}
+      ${chk('duet', 'Façam dueto', i.duet_disabled)}
+      ${chk('stitch', 'Façam stitch', i.stitch_disabled)}
+    </div>
+    <label style="display:flex;align-items:center;gap:6px;text-transform:none;font-weight:600;margin:0 0 4px;">
+      <input type="checkbox" class="tt-comercial" ${comercial ? 'checked' : ''} onchange="atualizarTiktok('${p.id}')"> Divulgação de conteúdo comercial
+    </label>
+    <div class="muted" style="margin-bottom:6px;">Indique se este conteúdo promove você, uma marca, um produto ou um serviço.</div>
+    <div class="tt-comercial-op" style="display:${comercial ? 'block' : 'none'};padding-left:22px;margin-bottom:8px;">
+      <label style="display:flex;align-items:center;gap:6px;text-transform:none;font-weight:600;margin:0;">
+        <input type="checkbox" class="tt-sua" ${s.brand_organic_toggle ? 'checked' : ''} onchange="atualizarTiktok('${p.id}')"> Sua marca</label>
+      <div class="muted" style="margin:0 0 6px 22px;">Você está promovendo você mesmo ou o seu próprio negócio.</div>
+      <label class="tt-marca-label" style="display:flex;align-items:center;gap:6px;text-transform:none;font-weight:600;margin:0;">
+        <input type="checkbox" class="tt-marca" ${s.brand_content_toggle ? 'checked' : ''} onchange="atualizarTiktok('${p.id}')"> Conteúdo de marca</label>
+      <div class="muted" style="margin:0 0 6px 22px;">Você está promovendo outra marca ou um terceiro.</div>
+      <div class="tt-rotulo muted" style="font-weight:600;"></div>
+    </div>
+    <div class="tt-declaracao muted" style="margin-top:6px;"></div>
+    <div class="muted" style="margin-top:6px;">Depois de publicado, o vídeo pode levar alguns minutos para processar e aparecer no perfil.</div>
+  </div>`;
+}
+
+// Recalcula as regras do formulário e devolve {ok, motivo, opcoes}.
+function atualizarTiktok(postId){
+  const card = document.querySelector(`.pending-post[data-id="${postId}"]`);
+  const f = card && card.querySelector('.tt-form');
+  const aprovar = card && card.querySelector('.btn-approve');
+  if(!f){ if(aprovar){ aprovar.disabled = false; aprovar.title = ''; } return { ok: true }; }
+  if(f.dataset.bloqueado === '1'){ aprovar.disabled = true; return { ok: false, motivo: 'A conta do TikTok não pode publicar agora.' }; }
+
+  const priv = f.querySelector('.tt-priv');
+  const comercial = f.querySelector('.tt-comercial').checked;
+  const sua = f.querySelector('.tt-sua'), marca = f.querySelector('.tt-marca');
+  f.querySelector('.tt-comercial-op').style.display = comercial ? 'block' : 'none';
+
+  // conteúdo de marca não pode ser privado: trava "Só eu" quando marcado, e vice-versa
+  const optSoEu = priv.querySelector('option[value="SELF_ONLY"]');
+  const marcaLigada = comercial && marca.checked;
+  if(optSoEu){
+    optSoEu.disabled = marcaLigada;
+    optSoEu.title = marcaLigada ? 'Conteúdo de marca não pode ser privado.' : '';
+    optSoEu.textContent = PRIV_TT.SELF_ONLY + (marcaLigada ? ' (indisponível para conteúdo de marca)' : '');
+  }
+  const soEu = priv.value === 'SELF_ONLY';
+  marca.disabled = soEu;
+  f.querySelector('.tt-marca-label').title = soEu ? 'Conteúdo de marca não pode ser privado.' : '';
+  if(soEu && marca.checked) marca.checked = false;
+
+  const s = comercial && sua.checked, m = comercial && marca.checked;
+  f.querySelector('.tt-rotulo').textContent = m ? 'Seu vídeo vai ser marcado como "Parceria paga".'
+    : s ? 'Seu vídeo vai ser marcado como "Conteúdo promocional".' : '';
+  f.querySelector('.tt-declaracao').innerHTML = m
+    ? `Ao publicar, você concorda com a <a href="${LINK_BC}" target="_blank" rel="noopener">Política de Conteúdo de Marca</a> e a <a href="${LINK_MUSICA}" target="_blank" rel="noopener">Confirmação de Uso de Música</a> do TikTok.`
+    : `Ao publicar, você concorda com a <a href="${LINK_MUSICA}" target="_blank" rel="noopener">Confirmação de Uso de Música</a> do TikTok.`;
+
+  let motivo = '';
+  if(f.dataset.longo === '1') motivo = 'O vídeo é mais longo do que esta conta aceita no TikTok.';
+  else if(!priv.value) motivo = 'Escolha quem pode ver o vídeo no TikTok.';
+  else if(comercial && !s && !m) motivo = 'Você precisa indicar se o conteúdo promove você, um terceiro ou os dois.';
+  aprovar.disabled = !!motivo;
+  aprovar.title = motivo;
+
+  const allow = k => { const x = f.querySelector(`.tt-allow[data-k="${k}"]`); return !!x && !x.disabled && x.checked; };
+  return {
+    ok: !motivo, motivo,
+    opcoes: { privacy_level: priv.value, allow_comment: allow('comment'), allow_duet: allow('duet'),
+              allow_stitch: allow('stitch'), divulgacao_comercial: comercial, sua_marca: sua.checked, conteudo_de_marca: marca.checked },
+  };
 }
 
 async function decide(postId, decisao, btn){
@@ -376,6 +529,13 @@ async function decide(postId, decisao, btn){
   if(decisao === 'ajuste_pedido' && !comentario.trim()){
     toast('Descreve o que precisa mudar.');
     return;
+  }
+
+  if(decisao === 'aprovado' && card.querySelector('.tt-form')){
+    const v = atualizarTiktok(postId);
+    if(!v.ok){ toast(v.motivo); return; }
+    const r = await postaAiClient.rpc('posta_ai_client_set_opcoes_tiktok', { p_token: TOKEN, p_post_id: postId, p_opcoes: v.opcoes });
+    if(r.error){ toast('TikTok: ' + r.error.message); return; }
   }
 
   card.querySelectorAll('button').forEach(b => b.disabled = true);
