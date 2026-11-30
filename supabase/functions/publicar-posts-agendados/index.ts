@@ -1,4 +1,8 @@
-// aprovi.ai — publicação automática (Instagram + Página do Facebook + TikTok).
+// aprovi.ai — publicação automática (Instagram + Página do Facebook + TikTok + YouTube).
+//
+// v23 (30/11/2026): canal youtube (./youtube.ts), mesmo molde do TikTok: fase 1 envia (resumable),
+// fase 2 confere o processamento. Privado até a auditoria do Google (D6-b). Segredos:
+// GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET.
 //
 // v22 (26/11/2026): canal tiktok com caminho próprio (processarJobRede + ./tiktok.ts), em 2
 // execuções (envia → confirma). Instagram/Facebook seguem o caminho da v21 sem mudança.
@@ -41,9 +45,14 @@ import {
 } from "./meta.ts";
 
 import { conferirEnvio, enviarVideo, renovarToken, TIKTOK_API_PADRAO } from "./tiktok.ts";
+import * as yt from "./youtube.ts";
 
 const MAX_JOBS_POR_EXECUCAO = 1;
 const TIKTOK_API = Deno.env.get("TIKTOK_API_BASE") || TIKTOK_API_PADRAO;
+// *_BASE só para teste local com mock
+const YT_UPLOAD = Deno.env.get("YT_UPLOAD_BASE") || yt.YT_UPLOAD_PADRAO;
+const YT_API = Deno.env.get("YT_API_BASE") || yt.YT_API_PADRAO;
+const GOOGLE_TOKEN = Deno.env.get("GOOGLE_TOKEN_URL") || yt.GOOGLE_TOKEN_PADRAO;
 
 // deno-lint-ignore no-explicit-any
 type Supa = any;
@@ -60,28 +69,54 @@ async function processarJobRede(supabase: Supa, jobId: string, postId: string, c
   const { data: d, error } = await supabase.rpc("rpc_dados_job_rede", { p_job_id: jobId });
   if (error || !d) return await falhar(`rpc_dados_job_rede: ${error?.message ?? "vazio"}`);
 
-  if (canal === "youtube") {
-    return await falhar("YouTube ainda nao implementado no publicador");
-  }
-
   try {
-    // token de 24 h: renova se faltar menos de 10 min
+    // token (TikTok 24 h, Google 1 h): renova se faltar menos de 10 min
     let access = d.access_token as string;
     if (!d.expira_em || new Date(d.expira_em).getTime() < Date.now() + 10 * 60 * 1000) {
-      if (!d.refresh_token) throw new Error("token do TikTok vencido e sem refresh: reconectar a conta");
-      const t = await renovarToken(
-        TIKTOK_API, Deno.env.get("TIKTOK_CLIENT_KEY")!, Deno.env.get("TIKTOK_CLIENT_SECRET")!, d.refresh_token,
-      );
+      if (!d.refresh_token) throw new Error(`token do ${canal} vencido e sem refresh: reconectar a conta`);
       const agora = Date.now();
+      let novo: { access: string; refresh: string | null; expira: string; refreshExpira: string | null };
+      if (canal === "youtube") {
+        const t = await yt.renovarToken(
+          GOOGLE_TOKEN, Deno.env.get("GOOGLE_CLIENT_ID")!, Deno.env.get("GOOGLE_CLIENT_SECRET")!, d.refresh_token,
+        );
+        novo = { access: t.access_token, refresh: t.refresh_token ?? null,
+          expira: new Date(agora + t.expires_in * 1000).toISOString(), refreshExpira: null };
+      } else {
+        const t = await renovarToken(
+          TIKTOK_API, Deno.env.get("TIKTOK_CLIENT_KEY")!, Deno.env.get("TIKTOK_CLIENT_SECRET")!, d.refresh_token,
+        );
+        novo = { access: t.access_token, refresh: t.refresh_token,
+          expira: new Date(agora + t.expires_in * 1000).toISOString(),
+          refreshExpira: new Date(agora + t.refresh_expires_in * 1000).toISOString() };
+      }
       const u = await supabase.rpc("rpc_atualizar_tokens_rede", {
         p_conta_rede_id: d.conta_rede_id,
-        p_access_token: t.access_token,
-        p_refresh_token: t.refresh_token,
-        p_expira_em: new Date(agora + t.expires_in * 1000).toISOString(),
-        p_refresh_expira_em: new Date(agora + t.refresh_expires_in * 1000).toISOString(),
+        p_access_token: novo.access,
+        p_refresh_token: novo.refresh,
+        p_expira_em: novo.expira,
+        p_refresh_expira_em: novo.refreshExpira,
       });
       if (u.error) throw new Error(`token renovado mas nao gravado: ${u.error.message}`);
-      access = t.access_token;
+      access = novo.access;
+    }
+
+    if (canal === "youtube") {
+      if (d.etapa !== "confirmar") {
+        const r = await yt.enviarVideo(YT_UPLOAD, { ...d, access_token: access });
+        const m = await supabase.rpc("rpc_job_aguardar_confirmacao", { p_job_id: jobId, p_externo_id: r.videoId });
+        return { post_id: postId, canal, status: "enviado", video_id: r.videoId, fila: m.data, rpc_erro: m.error?.message };
+      }
+      const s = await yt.conferirEnvio(YT_API, access, d.externo_id);
+      if (s.estado === "processando") {
+        const m = await supabase.rpc("rpc_job_aguardar_confirmacao", { p_job_id: jobId, p_externo_id: d.externo_id });
+        return { post_id: postId, canal, status: "processando", fila: m.data };
+      }
+      if (s.estado === "falhou") return await falhar(s.motivo);
+      const m = await supabase.rpc("rpc_marcar_resultado_job_rede", {
+        p_job_id: jobId, p_sucesso: true, p_externo_id: s.postId, p_visibilidade: s.visibilidade,
+      });
+      return { post_id: postId, canal, status: "concluido", visibilidade: s.visibilidade, post_status: m.data, rpc_erro: m.error?.message };
     }
 
     if (d.etapa !== "confirmar") {

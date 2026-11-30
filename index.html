@@ -196,7 +196,7 @@ const CANAIS = [
   { id:'instagram', nome:'Instagram',          meta:true },
   { id:'facebook',  nome:'Página do Facebook', meta:true },
   { id:'tiktok',    nome:'TikTok',             meta:false, so:'só reel' },
-  { id:'youtube',   nome:'YouTube Shorts',     meta:false, so:'só reel' },
+  { id:'youtube',   nome:'YouTube',            meta:false, so:'só vídeo: vertical vira Shorts, horizontal vira vídeo normal' },
 ];
 
 async function loadCanais(){
@@ -230,13 +230,11 @@ async function loadCanais(){
       conectado = !!conta;
       ligado = conectado && conta.publicar_por_padrao;
       if(conectado){
-        detalhe = [conta.apelido ? '@' + conta.apelido : '', conta.modo === 'rascunho' ? 'cai no rascunho do app' : 'publica direto', c.so].filter(Boolean).join(' · ');
+        detalhe = [conta.apelido ? '@' + conta.apelido : '', c.id === 'youtube' ? (conta.modo === 'rascunho' ? 'sobe privado' : 'publica público') : (conta.modo === 'rascunho' ? 'cai no rascunho do app' : 'publica direto'), c.so].filter(Boolean).join(' · ');
         acao = `<button class="btn btn-outline" style="padding:4px 10px;" onclick="ajustarCanalRede('${conta.id}', ${!ligado})">${ligado ? 'Desligar' : 'Ligar'}</button>`;
-      } else if(c.id === 'tiktok'){
-        acao = `<button class="btn btn-outline" style="padding:4px 10px;" onclick="conectarRede('tiktok')">Conectar</button>`;
-        detalhe = c.so;
       } else {
-        detalhe = 'em construção';
+        acao = `<button class="btn btn-outline" style="padding:4px 10px;" onclick="conectarRede('${c.id}')">Conectar</button>`;
+        detalhe = c.id === 'youtube' ? 'sai privado até a auditoria do Google: a Lotta sobe à mão' : c.so;
       }
     }
     const tag = !conectado
