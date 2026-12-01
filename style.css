@@ -184,6 +184,42 @@ video{width:100%;border-radius:10px;background:#000;display:block;}
 .head-selos{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:9px;}
 .actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;}
 .actions .btn{flex:1 1 220px;}
+.btn:disabled{opacity:.6;cursor:wait;}
+.pending-post [hidden]{display:none!important;}
+
+/* ===== Tela da cliente: pedido de ajuste visível (01/12/2026) ===== */
+.secao{color:var(--texto-suave);font-size:13px;text-transform:uppercase;letter-spacing:.5px;margin:26px 0 12px;}
+.pedido-enviado{
+  margin:0 0 14px;padding:12px 14px;border-radius:12px;
+  background:rgba(255,214,0,.08);border:1px solid rgba(255,214,0,.45);
+}
+.pe-titulo{font-weight:700;color:var(--amarelo);margin-bottom:8px;}
+.pe-texto{
+  white-space:pre-wrap;word-break:break-word;font-size:15px;line-height:1.5;
+  background:var(--fundo-2);border-radius:8px;padding:10px 12px;margin-bottom:8px;
+}
+.pe-data{font-size:12px;color:var(--texto-suave);margin-top:6px;}
+.pe-sub{font-size:13px;color:var(--texto-suave);line-height:1.45;}
+.comment-texto{white-space:pre-wrap;word-break:break-word;margin-top:4px;line-height:1.45;}
+.rasc-aviso{font-size:12px;color:var(--amarelo);margin-top:6px;}
+.campo-erro{border-color:var(--vermelho)!important;box-shadow:0 0 0 3px rgba(255,77,109,.25);}
+.confirmar{
+  margin:0 0 4px;padding:12px 14px;border-radius:12px;
+  background:var(--fundo-2);border:1px solid var(--vermelho);
+}
+.confirmar p{margin:0 0 12px;line-height:1.45;}
+.btn-link{
+  background:none;border:0;color:var(--texto-suave);text-decoration:underline;
+  font:inherit;font-size:14px;padding:10px 0 0;cursor:pointer;
+}
+/* no post com ajuste pedido, Aprovar deixa de ser a ação principal */
+.pending-post[data-status="ajuste_pedido"] > .actions .btn-approve{
+  background:transparent;border:1px solid var(--verde);color:var(--verde);
+}
+.flash-ok{border-color:var(--verde);background:rgba(34,197,94,.08);line-height:1.45;margin-bottom:22px;}
+.destaque{animation:destaque 2.2s ease-out 1;}
+@keyframes destaque{0%{box-shadow:0 0 0 4px rgba(255,214,0,.7);}100%{box-shadow:0 0 0 0 rgba(255,214,0,0);}}
+@media (prefers-reduced-motion:reduce){.destaque{animation:none;}}
 
 /* ===== Celular ===== */
 @media (max-width:640px){
@@ -222,3 +258,7 @@ video{width:100%;border-radius:10px;background:#000;display:block;}
   padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));}
 .instalar-modal-box{width:min(380px,100%);}
 .instalar-modal video{width:100%;max-height:78vh;border-radius:14px;background:#000;display:block;}
+/* no painel de confirmação, a opção segura é a principal */
+.confirmar .btn-adjust{background:var(--amarelo);color:#1a0730;border-color:var(--amarelo);}
+.confirmar .btn-approve{background:transparent;border:1px solid var(--verde);color:var(--verde);}
+.toast{width:max-content;max-width:calc(100% - 32px);text-align:center;line-height:1.4;}
