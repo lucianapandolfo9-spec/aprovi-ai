@@ -262,3 +262,7 @@ video{width:100%;border-radius:10px;background:#000;display:block;}
 .confirmar .btn-adjust{background:var(--amarelo);color:#1a0730;border-color:var(--amarelo);}
 .confirmar .btn-approve{background:transparent;border:1px solid var(--verde);color:var(--verde);}
 .toast{width:max-content;max-width:calc(100% - 32px);text-align:center;line-height:1.4;}
+/* "Onde vai sair": rede disponível × rede da marca que não aceita o formato */
+.canal-op{display:flex;align-items:center;gap:6px;text-transform:none;font-weight:600;margin:0;cursor:pointer;color:var(--texto);font-size:14px;letter-spacing:0;}
+.canal-fora{font-size:13px;color:var(--texto-suave);margin-top:8px;line-height:1.4;opacity:.75;}
+.canal-fora input{vertical-align:middle;margin:0 4px 0 0;}
