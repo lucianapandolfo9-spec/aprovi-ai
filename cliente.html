@@ -455,11 +455,9 @@ const NOME_CANAL = { instagram:'Instagram', facebook:'Facebook', tiktok:'TikTok'
 var REDES_MARCA = [];
 const ORDEM_CANAL = ['instagram', 'facebook', 'tiktok', 'youtube'];
 function motivoIndisponivel(k, fi){
-  if(k === 'tiktok' || k === 'youtube'){
-    return fi.chave === 'carrossel' ? 'carrossel de fotos ainda não sai por aqui, só vídeo (reel)'
-         : fi.chave === 'story' ? 'não tem story, só vídeo (reel)'
-         : 'por enquanto só vídeo (reel)';
-  }
+  // decisão da Luciana (01/12/2026): no TikTok, por enquanto, só reel
+  if(k === 'tiktok') return 'aqui só vai reel';
+  if(k === 'youtube') return 'aqui só vai vídeo (reel)';
   return 'não disponível para este formato';
 }
 

@@ -115,7 +115,7 @@ Legenda = corpo do post (`post_captions`, versionado) + **assinatura padrão** d
   decidido; (5) a legenda só é enviada se mudou (antes cada clique criava versão idêntica).
 - **"Onde vai sair" mostra todas as redes da marca (01/12/2026, migration 12).** RPC
   `posta_ai_client_redes_marca(token)`. A rede que não aceita o formato aparece apagada com o motivo
-  (ex.: TikTok num carrossel: "carrossel de fotos ainda não sai por aqui, só vídeo"). O publicador do
+  (ex.: TikTok num carrossel: "aqui só vai reel"). **Decisão 01/12: TikTok só recebe reel, por enquanto.** O publicador do
   TikTok/YouTube **só manda vídeo** hoje; carrossel de fotos no TikTok (photo mode) é build à parte.
 
 ## Identidade da Lotta (26/11/2026)
