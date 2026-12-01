@@ -91,7 +91,7 @@ Legenda = corpo do post (`post_captions`, versionado) + **assinatura padrão** d
 
 - Dois apps separados: `manifest.webmanifest` (painel, id `aprovi-painel`) e
   `manifest-cliente.webmanifest` (cliente, id `aprovi-cliente`).
-- `sw.js` (hoje **v3**): só cacheia arquivo estático próprio, **network-first**; Supabase,
+- `sw.js` (hoje **v4**): só cacheia arquivo estático próprio, **network-first**; Supabase,
   Storage e vídeo (`.mp4`, `Range`) passam direto. Cache **sem query string**, pra o token
   nunca ser gravado. **Subir a `VERSION` quando trocar ícone ou shell.**
 - **Token no app instalado:** Android instala pelo manifest e reusa o token do `localStorage`.
@@ -105,6 +105,18 @@ Legenda = corpo do post (`post_captions`, versionado) + **assinatura padrão** d
   (`instalar-android.mp4` ainda não existe).
 - Tela do cliente: selo de formato em todo card (`Carrossel · 5 slides`, `Reel`, `Story`) e
   galeria com swipe. Capa igual não identifica formato: **a tela sempre diz o formato em texto**.
+- **Pedido de ajuste nunca some (01/12/2026).** Bug real (Meu Pai é Radialista, 30/11): ela pediu
+  ajuste, a tela redesenhou com o campo vazio, ela achou que tinha perdido o texto, reescreveu e
+  clicou em Aprovar, e o carrossel foi aprovado com 3 correções pendentes. Agora: (1) tudo que se digita
+  fica em rascunho no `localStorage` (`aprovi_rascunho_<post>`), apagado só depois que o servidor
+  confirma; (2) post com ajuste vai pra seção própria, com o pedido em destaque no topo
+  ("Seu pedido de ajuste foi enviado" + data); (3) Aprovar com texto no campo de ajuste, ou num post
+  com ajuste pedido, abre confirmação dentro do card (sem `confirm()`); (4) a tela volta pro post
+  decidido; (5) a legenda só é enviada se mudou (antes cada clique criava versão idêntica).
+- **"Onde vai sair" mostra todas as redes da marca (01/12/2026, migration 12).** RPC
+  `posta_ai_client_redes_marca(token)`. A rede que não aceita o formato aparece apagada com o motivo
+  (ex.: TikTok num carrossel: "aqui só vai reel"). **Decisão 01/12: TikTok só recebe reel, por enquanto.** O publicador do
+  TikTok/YouTube **só manda vídeo** hoje; carrossel de fotos no TikTok (photo mode) é build à parte.
 
 ## Identidade da Lotta (26/11/2026)
 

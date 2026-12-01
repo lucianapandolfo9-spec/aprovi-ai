@@ -47,7 +47,7 @@ function toast(msg){
   setTimeout(()=>t.remove(), 2800);
 }
 function statusLabel(s){
-  return {rascunho:'Rascunho', em_aprovacao:'Aguardando cliente', ajuste_pedido:'Edição de vídeo pedida',
+  return {rascunho:'Rascunho', em_aprovacao:'Aguardando cliente', ajuste_pedido:'Cliente pediu ajuste',
     aprovado:'Aprovado', agendado:'Agendado', publicando:'Publicando', publicado:'Publicado', falhou:'Falhou'}[s] || s;
 }
 
@@ -354,7 +354,7 @@ async function loadPosts(){
   if(error){ kanbanEl.innerHTML = `<div class="empty">Erro: ${esc(error.message)}</div>`; return; }
 
   const cols = [
-    ['rascunho','Rascunho'], ['em_aprovacao','Aguardando cliente'], ['ajuste_pedido','Edição de vídeo pedida'],
+    ['rascunho','Rascunho'], ['em_aprovacao','Aguardando cliente'], ['ajuste_pedido','Cliente pediu ajuste'],
     ['aprovado','Aprovado'], ['agendado','Agendado'], ['publicado','Publicado']
   ];
   const posts = data || [];

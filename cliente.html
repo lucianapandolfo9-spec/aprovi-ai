@@ -81,13 +81,57 @@ try {
 
 function esc(s){ return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function toast(msg){
+  document.querySelectorAll('.toast').forEach(t => t.remove());
   const t = document.createElement('div');
   t.className = 'toast'; t.textContent = msg;
+  t.setAttribute('role', 'status');
   document.body.appendChild(t);
-  setTimeout(()=>t.remove(), 2800);
+  setTimeout(()=>t.remove(), 4000);
 }
+function dataHora(iso){
+  if(!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'}) + ' às ' +
+         d.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'});
+}
+
+// ---------- RASCUNHO AUTOMÁTICO (01/12/2026) ----------
+// Bug real (Meu Pai é Radialista, 30/11): a cliente escreveu o pedido de ajuste,
+// clicou em "Precisa ajustar", a tela inteira foi redesenhada, o campo voltou
+// vazio e ela achou que tinha perdido tudo. Reescreveu e acabou clicando em
+// Aprovar. Agora tudo que se digita fica guardado no aparelho, por post, e só é
+// apagado depois que o servidor confirma o envio. Recarregar, trocar de app ou
+// decidir outro post não apaga o que está sendo escrito.
+const CHAVE_RASCUNHO = 'aprovi_rascunho_';
+function lerRascunho(id){
+  try { return JSON.parse(localStorage.getItem(CHAVE_RASCUNHO + id) || '{}'); } catch(_) { return {}; }
+}
+function salvarRascunho(id, mudanca){
+  try {
+    const r = Object.assign(lerRascunho(id), mudanca);
+    Object.keys(r).forEach(k => { if(r[k] === '' || r[k] == null) delete r[k]; });
+    if(r.legenda == null) delete r.legendaBase;
+    if(Object.keys(r).length) localStorage.setItem(CHAVE_RASCUNHO + id, JSON.stringify(r));
+    else localStorage.removeItem(CHAVE_RASCUNHO + id);
+  } catch(_) { /* modo privado: segue sem rascunho */ }
+}
+function limparRascunho(id){ try { localStorage.removeItem(CHAVE_RASCUNHO + id); } catch(_) {} }
+
+appEl.addEventListener('input', (e) => {
+  const card = e.target.closest && e.target.closest('.pending-post');
+  if(!card) return;
+  const id = card.dataset.id;
+  if(e.target.classList.contains('comment-field')){
+    salvarRascunho(id, { pedido: e.target.value });
+    fecharConfirmacao(card);
+  } else if(e.target.classList.contains('caption-field')){
+    const base = (FEED_POR_ID[id] || {}).legenda_atual || '';
+    salvarRascunho(id, e.target.value === base ? { legenda: null } : { legenda: e.target.value, legendaBase: base });
+  }
+});
+
 function statusLabel(s){
-  return {rascunho:'Rascunho', em_aprovacao:'Aguardando você', ajuste_pedido:'Edição de vídeo pedida',
+  return {rascunho:'Rascunho', em_aprovacao:'Aguardando você', ajuste_pedido:'Ajuste pedido',
     aprovado:'Aprovado', agendado:'Agendado', publicando:'Publicando', publicado:'Publicado', falhou:'Falhou'}[s] || s;
 }
 
@@ -165,11 +209,14 @@ async function loadFeed(){
       : `<div class="empty">Link inválido. Peça o link certo pra Luciana.</div>`;
     return;
   }
-  const [{ data, error }, canais, opcoesTT] = await Promise.all([
+  const [{ data, error }, canais, opcoesTT, redes] = await Promise.all([
     postaAiClient.rpc('posta_ai_client_feed', { p_token: TOKEN }),
     postaAiClient.rpc('posta_ai_client_canais_posts', { p_token: TOKEN }),
     postaAiClient.rpc('posta_ai_client_opcoes_tiktok', { p_token: TOKEN }),
+    postaAiClient.rpc('posta_ai_client_redes_marca', { p_token: TOKEN }),
   ]);
+  // sem a migration 12 a chamada falha e a tela segue como antes (só as redes do formato)
+  REDES_MARCA = Array.isArray(redes && redes.data) ? redes.data : [];
   CANAIS_POST = {};
   (canais.data || []).forEach(c => { CANAIS_POST[c.post_id] = c; });
   OPCOES_TT = {};
@@ -204,11 +251,25 @@ function render(posts){
     </div>
   </div>`;
 
-  if(pending.length === 0){
-    html += `<div class="empty">Nenhum conteúdo esperando aprovação agora.</div>`;
+  // Confirmação que fica NO LUGAR do card aprovado (antes ele sumia e só um
+  // toast de 3 s dizia o que tinha acontecido).
+  const flash = ULTIMA_ACAO && ULTIMA_ACAO.tipo === 'aprovado'
+    ? `<div class="card flash-ok" data-flash="${ULTIMA_ACAO.id}">✅ <b>${esc(ULTIMA_ACAO.titulo)}</b> foi aprovado. A Luciana agenda a publicação; ele continua no Histórico, lá embaixo.</div>`
+    : '';
+
+  const paraDecidir = pending.filter(p => p.status === 'em_aprovacao');
+  const comAjuste = pending.filter(p => p.status === 'ajuste_pedido');
+
+  html += flash;
+  if(paraDecidir.length){
+    html += `<h3 class="secao">Esperando você · ${paraDecidir.length}</h3>`;
+    paraDecidir.forEach(p => { html += postCard(p); });
   } else {
-    html += `<h3 style="color:var(--texto-suave);font-size:13px;text-transform:uppercase;letter-spacing:.5px;">Esperando você</h3>`;
-    pending.forEach(p => { html += postCard(p); });
+    html += `<div class="empty" style="padding:36px 20px;">Nenhum conteúdo esperando a sua aprovação agora.</div>`;
+  }
+  if(comAjuste.length){
+    html += `<h3 class="secao">Você pediu ajuste · aguardando a nova versão · ${comAjuste.length}</h3>`;
+    comAjuste.forEach(p => { html += postCard(p); });
   }
 
   if(history.length){
@@ -235,7 +296,21 @@ function render(posts){
   appEl.innerHTML = html;
   ligarGalerias();
   pending.forEach(p => atualizarTiktok(p.id));
+
+  // Depois de uma decisão, a tela volta pro post em que a cliente estava
+  // (antes o redesenho jogava a rolagem pra outro lugar e parecia que tudo sumiu).
+  if(ULTIMA_ACAO){
+    const alvo = appEl.querySelector(`[data-flash="${ULTIMA_ACAO.id}"]`)
+              || appEl.querySelector(`.pending-post[data-id="${ULTIMA_ACAO.id}"] .pedido-enviado`)
+              || appEl.querySelector(`.pending-post[data-id="${ULTIMA_ACAO.id}"]`);
+    if(alvo){
+      alvo.scrollIntoView({ block:'center', behavior:'auto' });
+      alvo.classList.add('destaque');
+    }
+    ULTIMA_ACAO = null;
+  }
 }
+var ULTIMA_ACAO = null;  // { id, tipo, titulo } da última decisão confirmada pelo servidor
 
 // Galeria com swipe horizontal + contador. Antes os assets eram empilhados na
 // vertical com um espaçador de 10px: um carrossel de 5 slides virava um card
@@ -302,12 +377,40 @@ function postCard(p){
   const org = origemStory(p.titulo_interno);
   const titulo = esc(p.titulo_interno || 'Novo conteúdo');
 
-  const comments = (p.comentarios || []).map(c =>
-    `<div class="comment"><b>${c.autor === 'editor' ? 'Luciana' : 'Você'}:</b> ${esc(c.texto)}</div>`
+  const rasc = lerRascunho(p.id);
+  // legenda guardada só vale se a Luciana não trocou a legenda nesse meio-tempo
+  const legendaRasc = (rasc.legenda != null && rasc.legendaBase === (p.legenda_atual || '')) ? rasc.legenda : null;
+  const legenda = legendaRasc != null ? legendaRasc : (p.legenda_atual || '');
+  const pedidoRasc = rasc.pedido || '';
+
+  const coments = p.comentarios || [];
+  const comAjuste = p.status === 'ajuste_pedido';
+  // No "ajuste pedido", o(s) pedido(s) da cliente desde a última fala da Luciana
+  // vão pro destaque no topo do card; o resto vira a conversa anterior.
+  let ultimosPedidos = [];
+  if(comAjuste){
+    for(let i = coments.length - 1; i >= 0 && coments[i].autor !== 'editor'; i--) ultimosPedidos.unshift(coments[i]);
+  }
+  const anteriores = coments.slice(0, coments.length - ultimosPedidos.length);
+  const conversa = anteriores.map(c =>
+    `<div class="comment"><b>${c.autor === 'editor' ? 'Luciana' : 'Você'}</b> <span class="muted">· ${dataHora(c.criado_em)}</span><div class="comment-texto">${esc(c.texto)}</div></div>`
   ).join('');
 
+  const pedidoEnviado = comAjuste ? `
+    <div class="pedido-enviado">
+      <div class="pe-titulo">📝 Seu pedido de ajuste foi enviado</div>
+      ${ultimosPedidos.length
+        ? ultimosPedidos.map(c => `<div class="pe-texto">${esc(c.texto)}<div class="pe-data">Enviado em ${dataHora(c.criado_em)}</div></div>`).join('')
+        : ''}
+      <div class="pe-sub">Está salvo. A Luciana vê o seu pedido e manda a nova versão aqui neste mesmo link. Você não precisa fazer mais nada.</div>
+    </div>` : '';
+
+  const labelPedido = comAjuste ? 'Esqueceu alguma coisa? Escreva aqui e acrescente ao pedido' : fi.label;
+  const botaoPedido = comAjuste ? '➕ Acrescentar ao pedido' : fi.botao;
+  const botaoAprovar = comAjuste ? '✅ Aprovar sem os ajustes' : '✅ Aprovar';
+
   return `
-  <div class="card pending-post" data-id="${p.id}">
+  <div class="card pending-post" data-id="${p.id}" data-status="${esc(p.status)}">
     <div class="head">
       <div class="head-selos">
         <span class="selo selo-${fi.chave}">${fi.selo}</span>
@@ -317,22 +420,26 @@ function postCard(p){
       <h4>${titulo}</h4>
       ${org ? `<p class="origem">${org.frase}</p>` : ''}
     </div>
+    ${pedidoEnviado}
     ${galeria(p, fi)}
     <div class="field" style="margin-top:16px;">
       <label>Legenda desse post</label>
-      <textarea class="caption-field">${esc(p.legenda_atual)}</textarea>
+      <textarea class="caption-field">${esc(legenda)}</textarea>
+      ${legendaRasc != null ? `<div class="rasc-aviso">✏️ Sua edição da legenda ainda não foi enviada. Ela vai junto quando você clicar em Aprovar ou pedir ajuste.</div>` : ''}
       <div class="muted" style="font-size:12px;margin-top:4px;">Só mudou o texto? Edite aqui em cima e clique em Aprovar — fica aprovado na hora, não precisa pedir nada.</div>
     </div>
     ${blocoCanais(p)}
     <div class="tiktok-bloco">${blocoTiktok(p)}</div>
-    ${comments ? `<div style="margin-bottom:12px;">${comments}</div>` : ''}
+    ${conversa ? `<div class="field"><label>Conversa sobre este post</label>${conversa}</div>` : ''}
     <div class="field">
-      <label>${fi.label}</label>
-      <textarea class="comment-field" placeholder="${esc(fi.ph)}"></textarea>
+      <label>${labelPedido}</label>
+      <textarea class="comment-field" placeholder="${esc(fi.ph)}">${esc(pedidoRasc)}</textarea>
+      ${pedidoRasc ? `<div class="rasc-aviso">✏️ Este texto ainda não foi enviado. Ele fica guardado aqui até você clicar no botão abaixo.</div>` : ''}
     </div>
+    <div class="confirmar" hidden></div>
     <div class="actions">
-      <button class="btn btn-approve" onclick="decide('${p.id}','aprovado',this)">✅ Aprovar</button>
-      <button class="btn btn-adjust" onclick="decide('${p.id}','ajuste_pedido',this)">${fi.botao}</button>
+      <button class="btn btn-approve" onclick="decide('${p.id}','aprovado',this)">${botaoAprovar}</button>
+      <button class="btn btn-adjust" onclick="decide('${p.id}','ajuste_pedido',this)">${botaoPedido}</button>
     </div>
   </div>`;
 }
@@ -342,26 +449,42 @@ function postCard(p){
 var CANAIS_POST = {};  // var: loadFeed pode rodar antes desta linha
 const NOME_CANAL = { instagram:'Instagram', facebook:'Facebook', tiktok:'TikTok', youtube:'YouTube' };
 
+// 01/12/2026: a lista mostra TODAS as redes conectadas da marca (REDES_MARCA, migration 12).
+// A que não aceita o formato aparece apagada, com o motivo — antes ela simplesmente
+// sumia (TikTok num carrossel) e a cliente achava que a rede tinha sido esquecida.
+var REDES_MARCA = [];
+const ORDEM_CANAL = ['instagram', 'facebook', 'tiktok', 'youtube'];
+function motivoIndisponivel(k, fi){
+  // decisão da Luciana (01/12/2026): no TikTok, por enquanto, só reel
+  if(k === 'tiktok') return 'aqui só vai reel';
+  if(k === 'youtube') return 'aqui só vai vídeo (reel)';
+  return 'não disponível para este formato';
+}
+
 function blocoCanais(p){
   const c = CANAIS_POST[p.id];
-  if(!c || !(c.canais_possiveis || []).length) return '';
-  const possiveis = c.canais_possiveis, desl = c.canais_desligados || [];
-  if(possiveis.length === 1){
-    return `<div class="field"><label>Onde vai sair</label><div class="muted">${NOME_CANAL[possiveis[0]] || possiveis[0]}</div></div>`;
-  }
+  const possiveis = (c && c.canais_possiveis) || [];
+  const desl = (c && c.canais_desligados) || [];
+  const todas = ORDEM_CANAL.filter(k => possiveis.includes(k) || REDES_MARCA.includes(k));
+  if(!todas.length) return '';
+  const fi = formatoInfo(p);
+  const fora = todas.filter(k => !possiveis.includes(k));
   return `<div class="field canais-post">
-    <label>Onde vai sair (desmarque o que não quiser)</label>
+    <label>Onde vai sair${possiveis.length > 1 ? ' (desmarque o que não quiser)' : ''}</label>
     <div class="row" style="gap:14px;flex-wrap:wrap;">
-      ${possiveis.map(k => `<label style="display:flex;align-items:center;gap:6px;text-transform:none;font-weight:600;margin:0;cursor:pointer;">
-        <input type="checkbox" data-canal="${k}" ${desl.includes(k) ? '' : 'checked'} onchange="mudarCanais('${p.id}', this)"> ${NOME_CANAL[k] || k}
-      </label>`).join('')}
+      ${todas.filter(k => possiveis.includes(k)).map(k => possiveis.length > 1
+        ? `<label class="canal-op">
+             <input type="checkbox" data-canal="${k}" ${desl.includes(k) ? '' : 'checked'} onchange="mudarCanais('${p.id}', this)"> ${NOME_CANAL[k] || k}
+           </label>`
+        : `<span class="canal-op">✓ ${NOME_CANAL[k] || k}</span>`).join('')}
     </div>
+    ${fora.map(k => `<div class="canal-fora"><input type="checkbox" disabled aria-hidden="true"> <b>${NOME_CANAL[k] || k}</b>: ${motivoIndisponivel(k, fi)}</div>`).join('')}
   </div>`;
 }
 
 async function mudarCanais(postId, cb){
   const card = document.querySelector(`.pending-post[data-id="${postId}"]`);
-  const caixas = [...card.querySelectorAll('.canais-post input[type=checkbox]')];
+  const caixas = [...card.querySelectorAll('.canais-post input[type=checkbox][data-canal]')];
   const desligados = caixas.filter(x => !x.checked).map(x => x.dataset.canal);
   if(desligados.length === caixas.length){
     cb.checked = true;
@@ -521,13 +644,52 @@ function atualizarTiktok(postId){
   };
 }
 
-async function decide(postId, decisao, btn){
+// Painel de confirmação dentro do próprio card (sem confirm() do navegador, que
+// no app instalado do iPhone some atrás da tela).
+function mostrarConfirmacao(card, postId, temTexto){
+  const box = card.querySelector('.confirmar');
+  box.innerHTML = temTexto
+    ? `<p>Você escreveu um pedido de ajuste aqui em cima. Se aprovar, o post vai pra agenda <b>do jeito que está</b>, sem essas mudanças.</p>
+       <div class="actions">
+         <button class="btn btn-adjust" onclick="decide('${postId}','ajuste_pedido',this)">📝 Enviar como pedido de ajuste</button>
+         <button class="btn btn-approve" onclick="decide('${postId}','aprovado',this,true)">✅ Aprovar mesmo assim</button>
+       </div>
+       <button class="btn-link" onclick="fecharConfirmacao(this.closest('.pending-post'))">Voltar</button>`
+    : `<p>Você pediu ajuste neste post e a nova versão ainda não chegou. Se aprovar agora, ele vai pra agenda <b>sem as correções</b> que você pediu.</p>
+       <div class="actions">
+         <button class="btn btn-approve" onclick="decide('${postId}','aprovado',this,true)">✅ Aprovar mesmo assim</button>
+       </div>
+       <button class="btn-link" onclick="fecharConfirmacao(this.closest('.pending-post'))">Voltar</button>`;
+  box.hidden = false;
+  card.querySelector(':scope > .actions').hidden = true;
+  box.scrollIntoView({ block:'center', behavior:'smooth' });
+}
+function fecharConfirmacao(card){
+  if(!card) return;
+  const box = card.querySelector('.confirmar');
+  if(!box || box.hidden) return;
+  box.hidden = true; box.innerHTML = '';
+  card.querySelector(':scope > .actions').hidden = false;
+}
+
+async function decide(postId, decisao, btn, confirmado){
   const card = document.querySelector(`.pending-post[data-id="${postId}"]`);
+  const post = FEED_POR_ID[postId] || {};
   const legenda = card.querySelector('.caption-field').value;
-  const comentario = card.querySelector('.comment-field').value;
+  const campoPedido = card.querySelector('.comment-field');
+  const comentario = campoPedido.value;
 
   if(decisao === 'ajuste_pedido' && !comentario.trim()){
-    toast('Descreve o que precisa mudar.');
+    fecharConfirmacao(card);
+    toast('Escreva no campo destacado o que precisa mudar.');
+    campoPedido.classList.add('campo-erro');
+    campoPedido.focus();
+    setTimeout(() => campoPedido.classList.remove('campo-erro'), 2500);
+    return;
+  }
+
+  if(decisao === 'aprovado' && !confirmado && (comentario.trim() || post.status === 'ajuste_pedido')){
+    mostrarConfirmacao(card, postId, !!comentario.trim());
     return;
   }
 
@@ -538,18 +700,31 @@ async function decide(postId, decisao, btn){
     if(r.error){ toast('TikTok: ' + r.error.message); return; }
   }
 
-  card.querySelectorAll('button').forEach(b => b.disabled = true);
+  const botoes = [...card.querySelectorAll('button')];
+  const textoOriginal = btn ? btn.innerHTML : '';
+  botoes.forEach(b => b.disabled = true);
+  if(btn) btn.innerHTML = 'Enviando…';
+
+  // Só manda a legenda se ela mudou: antes cada clique criava uma "versão nova"
+  // idêntica no histórico, e ficava impossível ver o que a cliente editou de fato.
+  const legendaMudou = legenda.trim() && legenda !== (post.legenda_atual || '');
   const { error } = await postaAiClient.rpc('posta_ai_client_decide', {
     p_token: TOKEN, p_post_id: postId, p_decisao: decisao,
-    p_comentario: comentario || null, p_legenda: legenda || null
+    p_comentario: comentario.trim() ? comentario : null,
+    p_legenda: legendaMudou ? legenda : null
   });
   if(error){
-    toast('Deu erro, tenta de novo.');
-    card.querySelectorAll('button').forEach(b => b.disabled = false);
+    // o rascunho continua guardado: nada do que ela escreveu se perde
+    toast('Não consegui enviar. Seu texto continua aqui, é só tentar de novo.');
+    botoes.forEach(b => b.disabled = false);
+    if(btn) btn.innerHTML = textoOriginal;
+    atualizarTiktok(postId);
     return;
   }
-  toast(decisao === 'aprovado' ? 'Aprovado!' : 'Pedido de ajuste enviado pra Luciana.');
-  loadFeed();
+  limparRascunho(postId);
+  ULTIMA_ACAO = { id: postId, tipo: decisao, titulo: post.titulo_interno || 'O conteúdo' };
+  toast(decisao === 'aprovado' ? 'Aprovado!' : 'Pedido de ajuste enviado. Ele fica salvo no topo do post.');
+  await loadFeed();
 }
 
 async function saveSignature(){
