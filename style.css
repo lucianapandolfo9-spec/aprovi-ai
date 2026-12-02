@@ -31,6 +31,7 @@ body{
   min-height:100vh;
 }
 a{color:var(--amarelo);}
+a.btn{text-decoration:none;}
 /* padding-bottom com safe-area: no iPhone instalado como app a barra de
    gestos come o fim da página se não reservar o espaço. */
 .wrap{

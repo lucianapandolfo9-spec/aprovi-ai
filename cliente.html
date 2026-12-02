@@ -53,6 +53,7 @@
 <div class="topbar">
   <div class="brandmark"><span class="dot"></span> aprovi<span class="acento">.ai</span></div>
   <div class="muted" id="brand-label"></div>
+  <a class="btn btn-outline" id="btn-resultados" target="_blank" rel="noopener noreferrer" hidden>📊 Ver resultados</a>
 </div>
 
 <div class="wrap" id="app">
@@ -209,12 +210,19 @@ async function loadFeed(){
       : `<div class="empty">Link inválido. Peça o link certo pra Luciana.</div>`;
     return;
   }
-  const [{ data, error }, canais, opcoesTT, redes] = await Promise.all([
+  const [{ data, error }, canais, opcoesTT, redes, resultados] = await Promise.all([
     postaAiClient.rpc('posta_ai_client_feed', { p_token: TOKEN }),
     postaAiClient.rpc('posta_ai_client_canais_posts', { p_token: TOKEN }),
     postaAiClient.rpc('posta_ai_client_opcoes_tiktok', { p_token: TOKEN }),
     postaAiClient.rpc('posta_ai_client_redes_marca', { p_token: TOKEN }),
+    postaAiClient.rpc('posta_ai_client_link_resultados', { p_token: TOKEN }),
   ]);
+  // migration 13: marca com dash de resultados ganha o botão; sem ela, nada aparece
+  const linkRes = resultados && resultados.data;
+  if(typeof linkRes === 'string' && linkRes.startsWith('https://')){
+    const b = document.getElementById('btn-resultados');
+    b.href = linkRes; b.hidden = false;
+  }
   // sem a migration 12 a chamada falha e a tela segue como antes (só as redes do formato)
   REDES_MARCA = Array.isArray(redes && redes.data) ? redes.data : [];
   CANAIS_POST = {};
