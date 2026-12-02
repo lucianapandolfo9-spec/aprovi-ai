@@ -1,5 +1,8 @@
 // aprovi.ai — publicação automática (Instagram + Página do Facebook + TikTok + YouTube).
 //
+// v24 (02/12/2026): collab no Instagram (feed, reel, carrossel). Lista vem de
+// rpc_colaboradores_post (migration 14). Se a Meta recusar, publica sem collab.
+//
 // v23 (30/11/2026): canal youtube (./youtube.ts), mesmo molde do TikTok: fase 1 envia (resumable),
 // fase 2 confere o processamento. Privado até a auditoria do Google (D6-b). Segredos:
 // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET.
@@ -196,7 +199,16 @@ Deno.serve(async (_req) => {
         });
         resultados.push({ post_id, canal, media_type, status: "publicado", fb_post_id: r.postId });
       } else {
-        const r = await publicarNoInstagram(conta_id, token, caption ?? "", media_type, assets, opcoes);
+        // v24: collab = padrão da marca + o do post, até 3 (rpc_colaboradores_post)
+        const colab = media_type === "STORIES"
+          ? { data: [] }
+          : await supabase.rpc("rpc_colaboradores_post", { p_post_id: post_id });
+        if (colab.error) resultados.push({ post_id, aviso: `sem collab: ${colab.error.message}` });
+        const r = await publicarNoInstagram(
+          conta_id, token, caption ?? "", media_type, assets, opcoes, colab.error ? [] : colab.data ?? [],
+        );
+        // shortcut: o aviso de collab recusado só fica na resposta da função (net._http_response); se virar rotina, gravar no job
+        if (r.avisoCollab) resultados.push({ post_id, canal, aviso: r.avisoCollab });
         marcado = await supabase.rpc("rpc_marcar_resultado_job", {
           p_job_id: job_id,
           p_sucesso: true,
