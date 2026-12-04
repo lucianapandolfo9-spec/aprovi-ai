@@ -51,6 +51,15 @@ function statusLabel(s){
     aprovado:'Aprovado', agendado:'Agendado', publicando:'Publicando', publicado:'Publicado', falhou:'Falhou'}[s] || s;
 }
 
+// Rótulo do post considerando o resultado por rede: se tudo o que saiu caiu no rascunho
+// do app (TikTok sem auditoria), não é "Publicado" ainda. Misturado: "Publicado" + chips.
+function rotuloPost(p){
+  if(p.status !== 'publicado') return statusLabel(p.status);
+  const res = Object.values((canaisPorPost[p.id] || {}).resultados || {}).filter(r => r.status === 'publicado');
+  if(res.length && res.every(r => r.visibilidade === 'rascunho')) return 'No rascunho do TikTok';
+  return statusLabel(p.status);
+}
+
 // ---------- AUTH ----------
 async function init(){
   const { data } = await postaAiClient.auth.getSession();
@@ -653,7 +662,7 @@ async function openPostDetail(id){
     <div class="card" style="width:560px;max-width:92vw;max-height:88vh;overflow:auto;">
       <div class="row-between">
         <h3 style="margin-top:0;">${esc(p.titulo_interno||'Sem título')}</h3>
-        <span class="tag tag-${p.status}">${statusLabel(p.status)}</span>
+        <span class="tag tag-${p.status}">${rotuloPost(p)}</span>
       </div>
       <div id="pd-assets" class="stack"></div>
       <div class="field" style="margin-top:16px;">
