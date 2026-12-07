@@ -189,7 +189,12 @@ video{width:100%;border-radius:10px;background:#000;display:block;}
 .pending-post [hidden]{display:none!important;}
 
 /* ===== Tela da cliente: pedido de ajuste visível (01/12/2026) ===== */
-.secao{color:var(--texto-suave);font-size:13px;text-transform:uppercase;letter-spacing:.5px;margin:26px 0 12px;}
+.abas{display:flex;gap:6px;margin:0 0 18px;}
+.aba{flex:1 1 0;min-width:0;min-height:44px;padding:8px 6px;border-radius:14px;border:1px solid var(--card-borda);
+  background:var(--card);color:var(--texto-suave);font:inherit;font-size:13px;font-weight:600;line-height:1.25;cursor:pointer;}
+.aba.ativa{background:linear-gradient(135deg,var(--roxo-vivo),var(--roxo));border-color:var(--roxo-claro);color:#fff;}
+.aba-n{display:inline-block;min-width:22px;padding:1px 7px;margin-left:4px;border-radius:999px;background:rgba(255,255,255,.12);font-size:12px;}
+.aba.ativa .aba-n{background:var(--amarelo);color:#1a0731;}
 .pedido-enviado{
   margin:0 0 14px;padding:12px 14px;border-radius:12px;
   background:rgba(255,214,0,.08);border:1px solid rgba(255,214,0,.45);
