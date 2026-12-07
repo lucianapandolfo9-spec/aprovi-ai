@@ -10,7 +10,7 @@
 # pelo VALOR EXATO — elas não são segredo. Qualquer JWT diferente, inclusive uma
 # service_role, continua travando. Leia o comentário de lá antes de mexer.
 name: seguranca
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]  # workflow_dispatch: rodar à mão quando o GitHub falha ao iniciar (startup_failure não aceita re-run)
 permissions:
   contents: read
 jobs:
