@@ -261,28 +261,29 @@ function render(posts){
 
   // Confirmação que fica NO LUGAR do card aprovado (antes ele sumia e só um
   // toast de 3 s dizia o que tinha acontecido).
-  const flash = ULTIMA_ACAO && ULTIMA_ACAO.tipo === 'aprovado'
-    ? `<div class="card flash-ok" data-flash="${ULTIMA_ACAO.id}">✅ <b>${esc(ULTIMA_ACAO.titulo)}</b> foi aprovado. A Luciana agenda a publicação; ele continua no Histórico, lá embaixo.</div>`
+  const flash = !ULTIMA_ACAO ? ''
+    : ULTIMA_ACAO.tipo === 'aprovado'
+    ? `<div class="card flash-ok" data-flash="${ULTIMA_ACAO.id}">✅ <b>${esc(ULTIMA_ACAO.titulo)}</b> foi aprovado. A Luciana agenda a publicação; ele fica na aba Histórico.</div>`
+    : ABA !== 'ajuste'
+    ? `<div class="card flash-ok" data-flash="${ULTIMA_ACAO.id}">📝 Pedido de ajuste de <b>${esc(ULTIMA_ACAO.titulo)}</b> enviado. Ele fica na aba Aguardando ajuste até a nova versão chegar.</div>`
     : '';
 
   const paraDecidir = pending.filter(p => p.status === 'em_aprovacao');
   const comAjuste = pending.filter(p => p.status === 'ajuste_pedido');
 
-  html += flash;
-  if(paraDecidir.length){
-    html += `<h3 class="secao">Esperando você · ${paraDecidir.length}</h3>`;
-    paraDecidir.forEach(p => { html += postCard(p); });
-  } else {
-    html += `<div class="empty" style="padding:36px 20px;">Nenhum conteúdo esperando a sua aprovação agora.</div>`;
-  }
-  if(comAjuste.length){
-    html += `<h3 class="secao">Você pediu ajuste · aguardando a nova versão · ${comAjuste.length}</h3>`;
-    comAjuste.forEach(p => { html += postCard(p); });
-  }
+  // Abas: antes "esperando você" e "você pediu ajuste" ficavam empilhados e quem aprova se perdia.
+  const aba = (id, rotulo, n) =>
+    `<button class="aba${ABA === id ? ' ativa' : ''}" role="tab" aria-selected="${ABA === id}" onclick="trocarAba('${id}')">${rotulo}${n == null ? '' : ` <span class="aba-n">${n}</span>`}</button>`;
+  html += `<div class="abas" role="tablist">${aba('aprovar', 'Para aprovar', paraDecidir.length)}${aba('ajuste', 'Aguardando ajuste', comAjuste.length)}${aba('historico', 'Histórico')}</div>`;
 
-  if(history.length){
-    html += `<div class="card" style="margin-top:32px;">
-      <label>Histórico</label>
+  html += flash;
+  const vazio = txt => `<div class="empty" style="padding:36px 20px;">${txt}</div>`;
+  if(ABA === 'aprovar'){
+    html += paraDecidir.length ? paraDecidir.map(postCard).join('') : vazio('Nenhum conteúdo esperando a sua aprovação agora.');
+  } else if(ABA === 'ajuste'){
+    html += comAjuste.length ? comAjuste.map(postCard).join('') : vazio('Nenhum pedido de ajuste em andamento.');
+  } else if(history.length){
+    html += `<div class="card">
       ${history.map(p => {
         const fi = formatoInfo(p);
         const org = origemStory(p.titulo_interno);
@@ -297,6 +298,8 @@ function render(posts){
         </div>`;
       }).join('')}
     </div>`;
+  } else {
+    html += vazio('Ainda não tem nada no histórico.');
   }
 
   html += blocoInstalar('rodape');
@@ -318,6 +321,8 @@ function render(posts){
     ULTIMA_ACAO = null;
   }
 }
+var ABA = 'aprovar';  // aba aberta; sobrevive ao recarregar do feed depois de uma decisão
+function trocarAba(id){ ABA = id; ULTIMA_ACAO = null; render(Object.values(FEED_POR_ID)); window.scrollTo(0, 0); }
 var ULTIMA_ACAO = null;  // { id, tipo, titulo } da última decisão confirmada pelo servidor
 
 // Galeria com swipe horizontal + contador. Antes os assets eram empilhados na
@@ -731,7 +736,7 @@ async function decide(postId, decisao, btn, confirmado){
   }
   limparRascunho(postId);
   ULTIMA_ACAO = { id: postId, tipo: decisao, titulo: post.titulo_interno || 'O conteúdo' };
-  toast(decisao === 'aprovado' ? 'Aprovado!' : 'Pedido de ajuste enviado. Ele fica salvo no topo do post.');
+  toast(decisao === 'aprovado' ? 'Aprovado!' : 'Pedido de ajuste enviado.');
   await loadFeed();
 }
 
