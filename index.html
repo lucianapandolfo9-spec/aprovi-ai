@@ -372,7 +372,7 @@ function postCard(p){
   let actions = '';
   if(p.status === 'rascunho') actions = `<button class="btn btn-outline" style="width:100%;margin-top:8px;" onclick="sendForApproval('${p.id}')">Enviar pra aprovação</button>`;
   if(p.status === 'aprovado') actions = `<button class="btn btn-primary" style="width:100%;margin-top:8px;" onclick="openSchedule('${p.id}')">Agendar</button>`;
-  if(p.status === 'agendado') actions = `<div class="muted" style="margin-top:8px;">${p.agendado_para ? new Date(p.agendado_para).toLocaleString('pt-BR') : ''}</div>`;
+  if(p.status === 'agendado') actions = `<div class="muted" style="margin-top:8px;">${p.agendado_para ? new Date(p.agendado_para).toLocaleString('pt-BR') : ''}</div><button class="btn btn-outline" style="width:100%;margin-top:8px;" onclick="openSchedule('${p.id}')">Reagendar</button>`;
 
   return `<div class="card post-card">
     <div style="position:relative;">
@@ -709,11 +709,14 @@ function copyFullContent(id){
 }
 
 function openSchedule(id){
+  const atual = postsById[id] && postsById[id].status === 'agendado' ? postsById[id].agendado_para : null;
+  // datetime-local quer "AAAA-MM-DDTHH:MM" no horário do aparelho
+  const pre = atual ? new Date(new Date(atual).getTime() - new Date(atual).getTimezoneOffset()*60000).toISOString().slice(0,16) : '';
   document.getElementById('modal-root').innerHTML = `
   <div class="center" style="position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:40;">
     <div class="card" style="width:360px;max-width:92vw;">
-      <h3 style="margin-top:0;">Agendar</h3>
-      <div class="field"><label>Data e hora (fuso da marca: ${esc(currentBrand.timezone)})</label><input id="sc-date" type="datetime-local"></div>
+      <h3 style="margin-top:0;">${atual ? 'Reagendar' : 'Agendar'}</h3>
+      <div class="field"><label>Data e hora (fuso da marca: ${esc(currentBrand.timezone)})</label><input id="sc-date" type="datetime-local" value="${pre}"></div>
       <div class="row" style="justify-content:flex-end;">
         <button class="btn btn-outline" onclick="closeModal()">Cancelar</button>
         <button class="btn btn-primary" onclick="doSchedule('${id}')">Confirmar</button>
@@ -725,6 +728,7 @@ function openSchedule(id){
 async function doSchedule(id){
   const val = document.getElementById('sc-date').value;
   if(!val){ toast('Escolhe data e hora.'); return; }
+  if(new Date(val) < new Date(Date.now() - 60000) && !confirm('Esse horário já passou. O post sai na próxima rodada (até 10 min). Confirmar?')) return;
   const { error } = await postaAiClient.rpc('posta_ai_admin_set_schedule', { p_post_id: id, p_agendado_para: new Date(val).toISOString() });
   if(error){ toast('Erro: '+error.message); return; }
   closeModal();
