@@ -3,7 +3,7 @@
 -- Leia a linha RESULTADO: tem que vir
 --   luciana admin=true ; luciana dona=true ; teste admin=true ; teste dona=false ;
 --   teste libera outro=barrado ; estranho admin=false ; estranho le tabela=barrado ;
---   anonimo admin=false ; dona tira a si=barrado ; teste depois de tirado=false
+--   anonimo admin=barrado ; dona tira a si=barrado ; teste depois de tirado=false
 begin;
 -- 16: equipe com acesso total ao painel (14/12/2026)
 -- Antes: posta_ai_is_admin() e as 3 regras de upload do Storage comparavam com o e-mail da Luciana.
@@ -103,7 +103,8 @@ set local role authenticated; select set_config('request.jwt.claims','{"email":"
 insert into r select 'estranho admin', public.posta_ai_is_admin()::text;
 do $$ begin perform count(*) from posta_ai.equipe; insert into r values ('estranho le tabela','LEU (ruim)'); exception when others then insert into r values ('estranho le tabela','barrado'); end $$;
 reset role; set local role anon; select set_config('request.jwt.claims','{"role":"anon"}',true);
-insert into r select 'anonimo admin', public.posta_ai_is_admin()::text;
+-- em producao o anon nem tem EXECUTE na funcao: "barrado" e o esperado (mais forte que false)
+do $$ begin insert into r values ('anonimo admin', public.posta_ai_is_admin()::text); exception when insufficient_privilege then insert into r values ('anonimo admin','barrado'); end $$;
 reset role;
 set local role authenticated; select set_config('request.jwt.claims','{"email":"lucianapandolfo9@gmail.com","role":"authenticated"}',true);
 do $$ begin perform public.posta_ai_equipe_tirar('lucianapandolfo9@gmail.com'); insert into r values ('dona tira a si','PASSOU-ruim'); exception when others then insert into r values ('dona tira a si','barrado'); end $$;
