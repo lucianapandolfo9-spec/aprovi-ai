@@ -53,7 +53,15 @@
 <div class="topbar">
   <div class="brandmark"><span class="dot"></span> aprovi<span class="acento">.ai</span></div>
   <div class="muted" id="brand-label"></div>
-  <a class="btn btn-outline" id="btn-resultados" target="_blank" rel="noopener noreferrer" hidden>📊 Ver resultados</a>
+  <details class="busca">
+    <summary class="btn btn-outline" aria-label="Procurar" title="Procurar">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    </summary>
+    <div class="busca-painel">
+      <a id="btn-resultados" target="_blank" rel="noopener noreferrer" hidden>📊 Relatório de resultados</a>
+      <p class="muted" id="sem-resultados">📊 Relatório de resultados<br>Ainda não está acoplado.</p>
+    </div>
+  </details>
 </div>
 
 <div class="wrap" id="app">
@@ -217,11 +225,12 @@ async function loadFeed(){
     postaAiClient.rpc('posta_ai_client_redes_marca', { p_token: TOKEN }),
     postaAiClient.rpc('posta_ai_client_link_resultados', { p_token: TOKEN }),
   ]);
-  // migration 13: marca com dash de resultados ganha o botão; sem ela, nada aparece
+  // migration 13: marca com dash de resultados ganha o link na lupa; sem ela, "não acoplado"
   const linkRes = resultados && resultados.data;
   if(typeof linkRes === 'string' && linkRes.startsWith('https://')){
     const b = document.getElementById('btn-resultados');
     b.href = linkRes; b.hidden = false;
+    document.getElementById('sem-resultados').hidden = true;
   }
   // sem a migration 12 a chamada falha e a tela segue como antes (só as redes do formato)
   REDES_MARCA = Array.isArray(redes && redes.data) ? redes.data : [];

@@ -272,3 +272,12 @@ video{width:100%;border-radius:10px;background:#000;display:block;}
 .canal-op{display:flex;align-items:center;gap:6px;text-transform:none;font-weight:600;margin:0;cursor:pointer;color:var(--texto);font-size:14px;letter-spacing:0;}
 .canal-fora{font-size:13px;color:var(--texto-suave);margin-top:8px;line-height:1.4;opacity:.75;}
 .canal-fora input{vertical-align:middle;margin:0 4px 0 0;}
+
+/* lupa do link do cliente */
+.busca{ position:relative; }
+.busca summary{ list-style:none; cursor:pointer; min-width:44px; min-height:44px; display:flex; align-items:center; justify-content:center; }
+.busca summary::-webkit-details-marker{ display:none; }
+.busca-painel{ position:absolute; right:0; top:calc(100% + 8px); width:250px; padding:14px 16px; background:var(--fundo); border:1px solid var(--card-borda); border-radius:12px; box-shadow:0 12px 30px rgb(0 0 0 / .18); }
+.busca-painel a{ display:block; color:inherit; font-weight:600; }
+.busca-painel p{ margin:0; }
+.busca-painel [hidden]{ display:none; }
