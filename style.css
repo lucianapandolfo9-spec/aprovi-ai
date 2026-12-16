@@ -195,6 +195,31 @@ video{width:100%;border-radius:10px;background:#000;display:block;}
 .aba.ativa{background:linear-gradient(135deg,var(--roxo-vivo),var(--roxo));border-color:var(--roxo-claro);color:#fff;}
 .aba-n{display:inline-block;min-width:22px;padding:1px 7px;margin-left:4px;border-radius:999px;background:rgba(255,255,255,.12);font-size:12px;}
 .aba.ativa .aba-n{background:var(--amarelo);color:#1a0731;}
+
+/* ---------- calendário do cliente ---------- */
+.filtros{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;}
+.filtro{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--card-borda);background:transparent;color:var(--texto-suave);font:inherit;font-size:14px;font-weight:600;cursor:pointer;}
+.filtro.ativo{background:var(--amarelo);border-color:var(--amarelo);color:#1a0731;}
+.cal-anteriores{margin-bottom:8px;}
+.cal-semana{margin-top:22px;}
+.cal-semana h3{margin:0;font-size:19px;}
+.cal-semana > p{margin:2px 0 12px;}
+.cal-lista{display:grid;gap:10px;}
+.cal-item{display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px;width:100%;padding:10px;text-align:left;font:inherit;color:inherit;cursor:pointer;background:var(--card);border:1px solid var(--card-borda);border-radius:var(--radius);}
+.cal-item:hover{border-color:var(--roxo-claro);}
+.cal-item:focus-visible,.filtro:focus-visible{outline:3px solid var(--amarelo);outline-offset:2px;}
+.cal-mini{display:block;width:72px;height:112px;border-radius:8px;overflow:hidden;background:var(--card-alto);}
+.cal-mini img,.cal-mini video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;}
+.cal-texto{display:flex;flex-direction:column;gap:6px;justify-content:center;}
+.cal-texto b{font-size:16px;line-height:1.3;overflow-wrap:anywhere;}
+.cal-quando{color:var(--amarelo);font-size:14px;font-weight:700;}
+.cal-dialog{width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;padding:16px;color:var(--texto);background:var(--card);border:1px solid var(--card-borda);border-radius:var(--radius);}
+.cal-dialog::backdrop{background:rgba(5,0,12,.8);}
+.cal-dialog form{float:right;margin-left:12px;}
+.cal-dialog form .btn{min-width:44px;min-height:44px;}
+.cal-dialog h3{margin:6px 0;}
+.cal-dialog .btn-approve{width:100%;margin-bottom:14px;}
+.cal-legenda{margin-top:14px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--texto-suave);}
 .pedido-enviado{
   margin:0 0 14px;padding:12px 14px;border-radius:12px;
   background:rgba(255,214,0,.08);border:1px solid rgba(255,214,0,.45);
@@ -229,6 +254,8 @@ video{width:100%;border-radius:10px;background:#000;display:block;}
 
 /* ===== Celular ===== */
 @media (max-width:640px){
+  .abas{flex-wrap:wrap;}
+  .abas .aba{flex:1 1 calc(50% - 6px);}
   /* 16px é o limite abaixo do qual o Safari dá zoom sozinho ao focar
      um campo — e aí a tela inteira sai do lugar no meio da aprovação. */
   input[type=text],input[type=email],input[type=datetime-local],textarea,select{font-size:16px;}
