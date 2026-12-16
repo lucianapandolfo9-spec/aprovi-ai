@@ -260,7 +260,7 @@ function render(posts){
 
   let html = blocoInstalar('topo');
 
-  html += `<div class="card" style="margin-bottom:24px;">
+  if(ABA !== 'calendario') html += `<div class="card" style="margin-bottom:24px;">
     <label>Assinatura padrão (aparece em todo post — edite aqui e vale pra tudo que vier depois)</label>
     <textarea id="sig-field">${esc(signature)}</textarea>
     <div class="row" style="margin-top:10px;justify-content:flex-end;">
@@ -283,7 +283,7 @@ function render(posts){
   // Abas: antes "esperando você" e "você pediu ajuste" ficavam empilhados e quem aprova se perdia.
   const aba = (id, rotulo, n) =>
     `<button class="aba${ABA === id ? ' ativa' : ''}" role="tab" aria-selected="${ABA === id}" onclick="trocarAba('${id}')">${rotulo}${n == null ? '' : ` <span class="aba-n">${n}</span>`}</button>`;
-  html += `<div class="abas" role="tablist">${aba('aprovar', 'Para aprovar', paraDecidir.length)}${aba('ajuste', 'Aguardando ajuste', comAjuste.length)}${aba('historico', 'Histórico')}</div>`;
+  html += `<div class="abas" role="tablist">${aba('aprovar', 'Para aprovar', paraDecidir.length)}${aba('ajuste', 'Aguardando ajuste', comAjuste.length)}${aba('calendario', 'Calendário')}${aba('historico', 'Histórico')}</div>`;
 
   html += flash;
   const vazio = txt => `<div class="empty" style="padding:36px 20px;">${txt}</div>`;
@@ -291,6 +291,8 @@ function render(posts){
     html += paraDecidir.length ? paraDecidir.map(postCard).join('') : vazio('Nenhum conteúdo esperando a sua aprovação agora.');
   } else if(ABA === 'ajuste'){
     html += comAjuste.length ? comAjuste.map(postCard).join('') : vazio('Nenhum pedido de ajuste em andamento.');
+  } else if(ABA === 'calendario'){
+    html += calendario(posts);
   } else if(history.length){
     html += `<div class="card">
       ${history.map(p => {
@@ -315,6 +317,7 @@ function render(posts){
 
   appEl.innerHTML = html;
   ligarGalerias();
+  ligarMiniaturas();
   pending.forEach(p => atualizarTiktok(p.id));
 
   // Depois de uma decisão, a tela volta pro post em que a cliente estava
@@ -366,7 +369,7 @@ function galeria(p, fi){
 }
 
 function ligarGalerias(){
-  appEl.querySelectorAll('[data-galeria]').forEach(g => {
+  document.querySelectorAll('[data-galeria]').forEach(g => {
     const total = Number(g.dataset.total || 1);
     if(total < 2) return;
     const media = g.closest('.media');
@@ -392,6 +395,117 @@ function ligarGalerias(){
       g.scrollTo({ left: k * passo(), behavior:'smooth' });
     }));
   });
+}
+
+// ---------- CALENDÁRIO (15/12/2026) ----------
+// Só leitura: mostra o que tem data. Data passada só aparece se o post foi publicado;
+// o que ficou para trás sem sair continua nas outras abas.
+var FILTRO_CAL = 'tudo';
+var CAL_ANTERIORES = false;
+
+// O título interno é anotação da equipe ("Dez26 · Card 26/12 · Luva"); aqui sobra só o assunto.
+function tituloCliente(t){
+  const tecnico = /^(✋|postar à mão|feed|reel|story|stories|card|carrossel|vivo|dia|lote|semana|d|(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\d{2}|dom|seg|ter|qua|qui|sex|sáb|\d{1,2}\/\d{1,2}|\d{1,2}[h:]\d{0,2}|\d+|\s)+$/i;
+  const partes = (t || '').replace(/\s—\sStory \((auto|rodízio)\)$/, '')
+    .replace(/\s*\([^)]*(\d{1,2}\/\d{1,2}|à mão|lote \d|auto)[^)]*\)/gi, '')
+    .split(/\s+[·—]\s+/).filter(x => x.trim() && !tecnico.test(x.trim()));
+  const limpo = partes.join(' · ')
+    .replace(/^(reel|story|carrossel|card)\s+(?=\S)/i, '')
+    .replace(/^[a-z]{3}-\d+-([a-z0-9-]+)$/, (_, x) => x.replace(/-/g, ' ')).trim();
+  return limpo ? limpo[0].toUpperCase() + limpo.slice(1) : '';
+}
+
+function calendario(posts){
+  const agora = new Date();
+  const inicioSemana = d => new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7);
+  const pendente = p => p.status === 'em_aprovacao' || p.status === 'ajuste_pedido';
+  const todos = posts
+    .filter(p => p.agendado_para && (p.status === 'publicado' || p.status === 'publicando' || (p.status !== 'falhou' && new Date(p.agendado_para) >= agora)))
+    .sort((a, b) => a.agendado_para.localeCompare(b.agendado_para));
+  const passa = { tudo: () => true, feed: p => p.formato !== 'story', story: p => p.formato === 'story', aprovar: pendente }[FILTRO_CAL];
+  const lista = todos.filter(passa);
+  const temAnteriores = lista.some(p => new Date(p.agendado_para) < inicioSemana(agora));
+
+  const semanas = new Map();
+  lista.forEach(p => {
+    const ini = inicioSemana(new Date(p.agendado_para));
+    if(!CAL_ANTERIORES && ini < inicioSemana(agora)) return;
+    if(!semanas.has(+ini)) semanas.set(+ini, []);
+    semanas.get(+ini).push(p);
+  });
+
+  const filtro = (id, rotulo) => `<button class="filtro${FILTRO_CAL === id ? ' ativo' : ''}" aria-pressed="${FILTRO_CAL === id}" onclick="filtrarCal('${id}')">${rotulo}</button>`;
+  let h = `<div class="filtros">${filtro('tudo', 'Tudo')}${filtro('feed', 'Feed')}${filtro('story', 'Stories')}${filtro('aprovar', 'Espera aprovação')}</div>`;
+  if(temAnteriores) h += `<button class="btn btn-outline cal-anteriores" onclick="CAL_ANTERIORES = !CAL_ANTERIORES; redesenharCal()">${CAL_ANTERIORES ? 'Esconder semanas anteriores' : 'Ver semanas anteriores'}</button>`;
+  if(!semanas.size) return h + `<div class="empty" style="padding:36px 20px;">Nada com data marcada por aqui ainda.</div>`;
+
+  const diaMes = d => d.toLocaleDateString('pt-BR', { day:'numeric', month:'long' });
+  semanas.forEach((ps, ini) => {
+    const a = new Date(ini), b = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 6);
+    const st = ps.filter(p => p.formato === 'story').length, fe = ps.length - st;
+    const conta = [fe && `${fe} no feed`, st && `${st} ${st > 1 ? 'stories' : 'story'}`].filter(Boolean).join(' e ');
+    h += `<section class="cal-semana"><h3>${a.getMonth() === b.getMonth() ? a.getDate() : diaMes(a)} a ${diaMes(b)}</h3><p class="muted">${conta}</p><div class="cal-lista">${ps.map(itemCal).join('')}</div></section>`;
+  });
+  return h;
+}
+
+function itemCal(p){
+  const fi = formatoInfo(p);
+  const d = new Date(p.agendado_para);
+  const m = (p.assets || [])[0];
+  const mini = !m ? '' : m.tipo === 'video' && !m.thumb
+    ? `<video data-mini="${esc(m.url)}#t=1" muted playsinline preload="metadata" tabindex="-1" onerror="this.remove()"></video>`
+    : `<img src="${esc(m.thumb || m.url)}" alt="" loading="lazy" onerror="this.remove()">`;
+  return `<button class="cal-item" onclick="abrirCal('${p.id}')">
+    <span class="cal-mini" aria-hidden="true">${mini}</span>
+    <span class="cal-texto">
+      <span class="cal-quando">${d.toLocaleDateString('pt-BR', { weekday:'short', day:'2-digit', month:'2-digit' })} · ${d.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' })}</span>
+      <b>${esc(tituloCliente(p.titulo_interno) || fi.selo)}</b>
+      <span><span class="selo selo-${fi.chave} selo-sm">${fi.selo}</span> <span class="tag tag-${p.status}">${statusLabel(p.status)}</span></span>
+    </span>
+  </button>`;
+}
+
+function redesenharCal(){ render(Object.values(FEED_POR_ID)); }
+function filtrarCal(id){ FILTRO_CAL = id; redesenharCal(); }
+
+// vídeo só carrega quando a miniatura chega perto da tela (há marca com 60+ posts)
+function ligarMiniaturas(){
+  const vs = appEl.querySelectorAll('[data-mini]');
+  if(!vs.length) return;
+  const obs = new IntersectionObserver(es => es.forEach(e => {
+    if(!e.isIntersecting) return;
+    obs.unobserve(e.target);
+    e.target.src = e.target.dataset.mini;
+  }), { rootMargin:'300px' });
+  vs.forEach(v => obs.observe(v));
+}
+
+function abrirCal(id){
+  const p = FEED_POR_ID[id];
+  const fi = formatoInfo(p);
+  const aba = p.status === 'em_aprovacao' ? 'aprovar' : p.status === 'ajuste_pedido' ? 'ajuste' : '';
+  const dlg = document.createElement('dialog');
+  dlg.className = 'cal-dialog';
+  dlg.setAttribute('aria-labelledby', 'cal-titulo');
+  dlg.innerHTML = `
+    <form method="dialog"><button class="btn btn-outline" aria-label="Fechar">✕</button></form>
+    <h3 id="cal-titulo">${esc(tituloCliente(p.titulo_interno) || fi.selo)}</h3>
+    <p><span class="selo selo-${fi.chave}">${fi.selo}</span> <span class="tag tag-${p.status}">${statusLabel(p.status)}</span> <span class="muted">${dataHora(p.agendado_para)}</span></p>
+    ${aba ? `<button class="btn btn-approve" data-ir>${aba === 'aprovar' ? 'Ver e aprovar' : 'Ver o pedido de ajuste'}</button>` : ''}
+    ${galeria(p, fi)}
+    ${p.formato !== 'story' && p.legenda_atual ? `<div class="cal-legenda">${esc(p.legenda_atual)}</div>` : ''}`;
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.addEventListener('click', e => { if(e.target === dlg) dlg.close(); });
+  if(aba) dlg.querySelector('[data-ir]').onclick = () => {
+    dlg.close();
+    trocarAba(aba);
+    const card = appEl.querySelector(`.pending-post[data-id="${id}"]`);
+    if(card) card.scrollIntoView({ block:'start' });
+  };
+  document.body.appendChild(dlg);
+  dlg.showModal();
+  ligarGalerias();
 }
 
 function postCard(p){
