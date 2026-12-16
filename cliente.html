@@ -401,7 +401,7 @@ function ligarGalerias(){
 // Só leitura: mostra o que tem data. Data passada só aparece se o post foi publicado;
 // o que ficou para trás sem sair continua nas outras abas.
 var FILTRO_CAL = 'tudo';
-var CAL_ANTERIORES = false;
+var CAL_DIA = '';  // dia aberto (AAAA-MM-DD); o mês mostrado é o dele
 
 // O título interno é anotação da equipe ("Dez26 · Card 26/12 · Luva"); aqui sobra só o assunto.
 function tituloCliente(t){
@@ -415,38 +415,55 @@ function tituloCliente(t){
   return limpo ? limpo[0].toUpperCase() + limpo.slice(1) : '';
 }
 
+// Uma bolinha por destino: reel que também vai ao TikTok ganha as duas cores.
+const TIPOS_CAL = { story:'Stories', feed:'Feed', tiktok:'TikTok', youtube:'YouTube' };
+function tiposCal(p){
+  const c = CANAIS_POST[p.id] || {};
+  const vai = k => (c.canais_possiveis || []).includes(k) && !(c.canais_desligados || []).includes(k);
+  if(p.formato === 'story') return ['story'];
+  const t = [(vai('instagram') || vai('facebook')) && 'feed', vai('tiktok') && 'tiktok', vai('youtube') && 'youtube'].filter(Boolean);
+  return t.length ? t : ['feed'];
+}
+const pendenteCal = p => p.status === 'em_aprovacao' || p.status === 'ajuste_pedido';
+const chaveDia = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const bolinha = (t, vazada) => `<i class="bol bol-${t}${vazada ? ' vazada' : ''}"></i>`;
+
 function calendario(posts){
-  const agora = new Date();
-  const inicioSemana = d => new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7);
-  const pendente = p => p.status === 'em_aprovacao' || p.status === 'ajuste_pedido';
+  const agora = new Date(), hoje = chaveDia(agora);
   const todos = posts
     .filter(p => p.agendado_para && (p.status === 'publicado' || p.status === 'publicando' || (p.status !== 'falhou' && new Date(p.agendado_para) >= agora)))
     .sort((a, b) => a.agendado_para.localeCompare(b.agendado_para));
-  const passa = { tudo: () => true, feed: p => p.formato !== 'story', story: p => p.formato === 'story', aprovar: pendente }[FILTRO_CAL];
-  const lista = todos.filter(passa);
-  const temAnteriores = lista.some(p => new Date(p.agendado_para) < inicioSemana(agora));
+  const existem = Object.keys(TIPOS_CAL).filter(t => todos.some(p => tiposCal(p).includes(t)));
 
-  const semanas = new Map();
-  lista.forEach(p => {
-    const ini = inicioSemana(new Date(p.agendado_para));
-    if(!CAL_ANTERIORES && ini < inicioSemana(agora)) return;
-    if(!semanas.has(+ini)) semanas.set(+ini, []);
-    semanas.get(+ini).push(p);
-  });
+  const porDia = {};
+  todos.filter(p => FILTRO_CAL === 'tudo' || (FILTRO_CAL === 'aprovar' ? pendenteCal(p) : tiposCal(p).includes(FILTRO_CAL)))
+    .forEach(p => { const k = chaveDia(new Date(p.agendado_para)); (porDia[k] = porDia[k] || []).push(p); });
+
+  if(!CAL_DIA) CAL_DIA = hoje;
+  const mes = CAL_DIA.slice(0, 7);
+  const meses = todos.map(p => chaveDia(new Date(p.agendado_para)).slice(0, 7)).concat(hoje.slice(0, 7)).sort();
+  const [ano, m] = mes.split('-').map(Number);
+  const primeiro = new Date(ano, m - 1, 1);
 
   const filtro = (id, rotulo) => `<button class="filtro${FILTRO_CAL === id ? ' ativo' : ''}" aria-pressed="${FILTRO_CAL === id}" onclick="filtrarCal('${id}')">${rotulo}</button>`;
-  let h = `<div class="filtros">${filtro('tudo', 'Tudo')}${filtro('feed', 'Feed')}${filtro('story', 'Stories')}${filtro('aprovar', 'Espera aprovação')}</div>`;
-  if(temAnteriores) h += `<button class="btn btn-outline cal-anteriores" onclick="CAL_ANTERIORES = !CAL_ANTERIORES; redesenharCal()">${CAL_ANTERIORES ? 'Esconder semanas anteriores' : 'Ver semanas anteriores'}</button>`;
-  if(!semanas.size) return h + `<div class="empty" style="padding:36px 20px;">Nada com data marcada por aqui ainda.</div>`;
-
-  const diaMes = d => d.toLocaleDateString('pt-BR', { day:'numeric', month:'long' });
-  semanas.forEach((ps, ini) => {
-    const a = new Date(ini), b = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 6);
-    const st = ps.filter(p => p.formato === 'story').length, fe = ps.length - st;
-    const conta = [fe && `${fe} no feed`, st && `${st} ${st > 1 ? 'stories' : 'story'}`].filter(Boolean).join(' e ');
-    h += `<section class="cal-semana"><h3>${a.getMonth() === b.getMonth() ? a.getDate() : diaMes(a)} a ${diaMes(b)}</h3><p class="muted">${conta}</p><div class="cal-lista">${ps.map(itemCal).join('')}</div></section>`;
-  });
-  return h;
+  let h = `<div class="filtros">${filtro('tudo', 'Tudo')}${existem.map(t => filtro(t, bolinha(t) + TIPOS_CAL[t])).join('')}${filtro('aprovar', '<i class="bol vazada"></i>Espera aprovação')}</div>
+    <div class="cal-topo">
+      <button class="btn btn-outline" aria-label="Mês anterior" ${mes <= meses[0] ? 'disabled' : ''} onclick="mudarMes(-1)">‹</button>
+      <h3 aria-live="polite">${primeiro.toLocaleDateString('pt-BR', { month:'long', year:'numeric' })}</h3>
+      <button class="btn btn-outline" aria-label="Próximo mês" ${mes >= meses[meses.length - 1] ? 'disabled' : ''} onclick="mudarMes(1)">›</button>
+    </div>
+    <div class="cal-mes">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'].map(x => `<span class="cal-sem" aria-hidden="true">${x}</span>`).join('')}`;
+  for(let d = 1; d <= new Date(ano, m, 0).getDate(); d++){
+    const data = new Date(ano, m - 1, d), k = chaveDia(data), ps = porDia[k] || [];
+    const rotulo = `${data.toLocaleDateString('pt-BR', { weekday:'long', day:'numeric', month:'long' })}: ${ps.length ? ps.length + (ps.length > 1 ? ' posts' : ' post') : 'nada marcado'}`;
+    const tipos = p => tiposCal(p).filter(t => !TIPOS_CAL[FILTRO_CAL] || t === FILTRO_CAL);
+    h += `<button class="cal-dia${k === hoje ? ' hoje' : ''}${k === CAL_DIA ? ' sel' : ''}" data-dia="${k}" ${d === 1 ? `style="grid-column:${primeiro.getDay() + 1}"` : ''} aria-label="${rotulo}" aria-pressed="${k === CAL_DIA}" onclick="escolherDia('${k}')"><b>${d}</b><span class="cal-bols">${ps.map(p => tipos(p).map(t => bolinha(t, pendenteCal(p))).join('')).join('')}</span></button>`;
+  }
+  const doDia = porDia[CAL_DIA] || [];
+  const [a2, m2, d2] = CAL_DIA.split('-').map(Number);
+  return h + `</div>
+    <section class="cal-semana"><h3>${new Date(a2, m2 - 1, d2).toLocaleDateString('pt-BR', { weekday:'long', day:'numeric', month:'long' })}</h3>
+    ${doDia.length ? `<div class="cal-lista">${doDia.map(itemCal).join('')}</div>` : `<p class="muted">Nada marcado neste dia${FILTRO_CAL === 'tudo' ? '' : ' com esse filtro'}.</p>`}</section>`;
 }
 
 function itemCal(p){
@@ -459,15 +476,27 @@ function itemCal(p){
   return `<button class="cal-item" onclick="abrirCal('${p.id}')">
     <span class="cal-mini" aria-hidden="true">${mini}</span>
     <span class="cal-texto">
-      <span class="cal-quando">${d.toLocaleDateString('pt-BR', { weekday:'short', day:'2-digit', month:'2-digit' })} · ${d.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' })}</span>
+      <span class="cal-quando">${d.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' })}</span>
       <b>${esc(tituloCliente(p.titulo_interno) || fi.selo)}</b>
       <span><span class="selo selo-${fi.chave} selo-sm">${fi.selo}</span> <span class="tag tag-${p.status}">${statusLabel(p.status)}</span></span>
+      <span class="cal-redes">${tiposCal(p).map(t => `<span>${bolinha(t)}${TIPOS_CAL[t]}</span>`).join('')}</span>
     </span>
   </button>`;
 }
 
 function redesenharCal(){ render(Object.values(FEED_POR_ID)); }
 function filtrarCal(id){ FILTRO_CAL = id; redesenharCal(); }
+function escolherDia(k){
+  CAL_DIA = k;
+  redesenharCal();
+  appEl.querySelector(`[data-dia="${k}"]`).focus({ preventScroll:true });
+}
+function mudarMes(n){
+  const [a, m] = CAL_DIA.split('-').map(Number);
+  const k = chaveDia(new Date(a, m - 1 + n, 1)), hoje = chaveDia(new Date());
+  CAL_DIA = k.slice(0, 7) === hoje.slice(0, 7) ? hoje : k;
+  redesenharCal();
+}
 
 // vídeo só carrega quando a miniatura chega perto da tela (há marca com 60+ posts)
 function ligarMiniaturas(){
