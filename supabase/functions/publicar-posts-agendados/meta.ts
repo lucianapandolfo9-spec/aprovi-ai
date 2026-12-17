@@ -112,10 +112,29 @@ export async function publicarNoInstagram(
   mediaType: string,
   assets: Asset[],
   o: Opcoes = OPCOES_PADRAO,
+  colaboradores: string[] = [],
 ) {
   if (assets.length === 0) {
     throw new Error("post sem asset anexado");
   }
+
+  // Collab (até 3 @; a Meta não aceita em story). Se a Meta recusar o convite
+  // (conta privada, @ errado), publica sem collab: o post do cliente não atrasa.
+  let avisoCollab: string | null = null;
+  const comCollab = async (params: Record<string, string>) => {
+    if (colaboradores.length === 0 || mediaType === "STORIES") {
+      return await criarContainer(o, igUserId, token, params);
+    }
+    try {
+      return await criarContainer(o, igUserId, token, {
+        ...params,
+        collaborators: JSON.stringify(colaboradores.slice(0, 3)),
+      });
+    } catch (e) {
+      avisoCollab = `collab recusado, publicado sem: ${String(e)}`;
+      return await criarContainer(o, igUserId, token, params);
+    }
+  };
 
   let creationId: string;
 
@@ -145,7 +164,7 @@ export async function publicarNoInstagram(
     }
 
     // 2. container pai, que carrega a legenda
-    creationId = await criarContainer(o, igUserId, token, {
+    creationId = await comCollab({
       media_type: "CAROUSEL",
       children: filhos.join(","),
       caption,
@@ -171,12 +190,12 @@ export async function publicarNoInstagram(
       params.caption = caption;
     }
 
-    creationId = await criarContainer(o, igUserId, token, params);
+    creationId = await comCollab(params);
     await aguardarContainer(o, creationId, token, pollDe(principal, o));
   }
 
   const igMediaId = await publicarContainer(o, igUserId, token, creationId);
-  return { creationId, igMediaId };
+  return { creationId, igMediaId, avisoCollab };
 }
 
 // =====================================================================
