@@ -121,15 +121,8 @@ async function render(){
     </div>
   </div>
   <div class="wrap">
-    <div class="row-between" style="margin-bottom:20px;flex-wrap:wrap;gap:12px;">
-      <div class="row">
-        <select id="brand-select" style="min-width:220px;"></select>
-        <button class="btn btn-outline" onclick="openNewBrand()">+ Nova marca</button>
-      </div>
-      <button class="btn btn-primary" onclick="openNewPost()" id="new-post-btn" style="display:none;">+ Novo conteúdo</button>
-    </div>
-    <div id="brand-panel"></div>
-    <div id="kanban"></div>
+    <div class="abas abas-painel" role="tablist" id="visoes"></div>
+    <div id="visao"></div>
   </div>
   <div id="modal-root"></div>
   `;
@@ -141,30 +134,48 @@ async function loadBrands(){
   const { data, error } = await postaAiClient.rpc('posta_ai_admin_list_brands');
   if(error){ toast('Erro ao carregar marcas: ' + error.message); return; }
   brands = data || [];
+  TUDO_CARREGADO = false;
+  currentBrand = brands.find(b => b.id === (currentBrand?.id)) || brands.find(ativa) || null;
+  await desenharVisao();
+}
+
+// "Por cliente": a tela de antes (uma marca por vez, kanban, novo conteúdo).
+function montarPorCliente(el){
+  el.innerHTML = `
+    <div class="row-between" style="margin-bottom:20px;flex-wrap:wrap;gap:12px;">
+      <div class="row" style="flex-wrap:wrap;">
+        <select id="brand-select" style="min-width:220px;"></select>
+        <button class="btn btn-outline" onclick="openNewBrand()">+ Nova marca</button>
+      </div>
+      <button class="btn btn-primary" onclick="openNewPost()" id="new-post-btn" style="display:none;">+ Novo conteúdo</button>
+    </div>
+    <div id="brand-panel"></div>
+    <div id="kanban"></div>`;
   const sel = document.getElementById('brand-select');
-  if(brands.length === 0){
+  if(!currentBrand){
     sel.innerHTML = `<option>Nenhuma marca ainda</option>`;
-    document.getElementById('brand-panel').innerHTML = `<div class="empty">Crie a primeira marca pra começar (ex: Lymphatic by Gigi).</div>`;
+    document.getElementById('brand-panel').innerHTML = `<div class="empty">Crie a primeira marca pra começar.</div>`;
     return;
   }
-  sel.innerHTML = brands.map(b => `<option value="${b.id}">${esc(b.nome)}</option>`).join('');
+  // arquivada só aparece aqui se foi aberta pela aba Clientes
+  const lista = brands.filter(b => ativa(b) || b.id === currentBrand.id);
+  sel.innerHTML = lista.map(b => `<option value="${b.id}">${esc(b.nome)}${ativa(b) ? '' : ' (arquivado)'}</option>`).join('');
   sel.onchange = () => selectBrand(sel.value);
-  currentBrand = brands.find(b => b.id === (currentBrand?.id)) || brands[0];
   sel.value = currentBrand.id;
   document.getElementById('new-post-btn').style.display = 'inline-flex';
   renderBrandPanel();
-  loadPosts();
+  loadPostsMarca();
 }
 
 function selectBrand(id){
   currentBrand = brands.find(b => b.id === id);
   renderBrandPanel();
-  loadPosts();
+  loadPostsMarca();
 }
 
 function renderBrandPanel(){
   const b = currentBrand;
-  const link = `${location.origin}${location.pathname.replace('index.html','')}cliente.html?t=${b.secret_token}`;
+  const link = linkCliente(b);
   document.getElementById('brand-panel').innerHTML = `
     <div class="card" style="margin-bottom:20px;">
       <div class="row-between" style="align-items:flex-start;flex-wrap:wrap;gap:16px;">
@@ -176,9 +187,13 @@ function renderBrandPanel(){
           </div>
           <div class="muted" style="margin-top:6px;">Fuso: ${esc(b.timezone)} · Idioma: ${esc(b.idioma)} · @${esc(b.handle||'—')}</div>
         </div>
-        <div class="row" style="gap:8px;">
+        <div class="row" style="gap:8px;flex-wrap:wrap;">
+          <a class="btn btn-outline" style="padding:6px 10px;" href="${esc(link)}&agencia=1" target="_blank" rel="noopener">👀 Ver como o cliente</a>
           <button class="btn btn-outline" style="padding:6px 10px;" onclick="openEditBrand()">Editar marca</button>
-          <button class="btn btn-outline" style="padding:6px 10px;color:var(--vermelho);border-color:var(--vermelho);" onclick="confirmDeleteBrand()">Excluir marca</button>
+          ${ativa(b)
+            ? `<button class="btn btn-outline" style="padding:6px 10px;" onclick="confirmarArquivar('${b.id}')">Arquivar</button>`
+            : `<button class="btn btn-outline" style="padding:6px 10px;" onclick="arquivarMarca('${b.id}', false)">Restaurar</button>`}
+          <button class="btn btn-outline" style="padding:6px 10px;color:var(--vermelho);border-color:var(--vermelho);" onclick="confirmDeleteBrand('${b.id}')">Excluir marca</button>
         </div>
       </div>
     </div>
@@ -291,8 +306,8 @@ async function conectarRede(rede){
 }
 
 // ---------- EXCLUIR MARCA (destrutivo — apaga tudo dela) ----------
-function confirmDeleteBrand(){
-  const b = currentBrand;
+function confirmDeleteBrand(id){
+  const b = brands.find(x => x.id === id) || currentBrand;
   document.getElementById('modal-root').innerHTML = `
   <div class="center" style="position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;">
     <div class="card" style="width:420px;max-width:92vw;">
@@ -306,14 +321,14 @@ function confirmDeleteBrand(){
       </div>
       <div class="row" style="justify-content:flex-end;">
         <button class="btn btn-outline" onclick="closeModal()">Cancelar</button>
-        <button class="btn" style="background:var(--vermelho);color:#fff;" onclick="doDeleteBrand()">Excluir marca</button>
+        <button class="btn" style="background:var(--vermelho);color:#fff;" onclick="doDeleteBrand('${b.id}')">Excluir marca</button>
       </div>
     </div>
   </div>`;
 }
 
-async function doDeleteBrand(){
-  const b = currentBrand;
+async function doDeleteBrand(id){
+  const b = brands.find(x => x.id === id) || currentBrand;
   const typed = document.getElementById('db-confirm').value.trim();
   if(typed.toLowerCase() !== b.nome.trim().toLowerCase()){ toast('O nome digitado não bate — nada foi apagado.'); return; }
 
@@ -332,7 +347,7 @@ async function doDeleteBrand(){
   if(error){ toast('Erro ao excluir marca: '+error.message); return; }
 
   closeModal();
-  currentBrand = null;
+  if(currentBrand?.id === b.id) currentBrand = null;
   toast(`Marca "${b.nome}" excluída.`);
   await loadBrands();
 }
@@ -342,24 +357,35 @@ function copyLink(link){
   toast('Link copiado.');
 }
 
-async function loadPosts(){
+// Toda ação (agendar, enviar, salvar legenda, excluir) chama loadPosts(): recarrega a visão aberta.
+function loadPosts(){
+  if(VISAO === 'cliente' && document.getElementById('kanban')) return loadPostsMarca();
+  TUDO_CARREGADO = false;
+  return desenharVisao();
+}
+
+async function loadPostsMarca(){
   const kanbanEl = document.getElementById('kanban');
   kanbanEl.innerHTML = `<div class="empty"><div class="spinner" style="margin:0 auto;"></div></div>`;
-  const [{ data, error }, canais] = await Promise.all([
+  const [{ data, error }, canais, collab] = await Promise.all([
     postaAiClient.rpc('posta_ai_admin_list_posts', { p_brand_id: currentBrand.id }),
     postaAiClient.rpc('posta_ai_admin_canais_posts', { p_brand_id: currentBrand.id }),
+    postaAiClient.rpc('posta_ai_admin_colaboradores_posts', { p_brand_id: currentBrand.id }),
   ]);
+  (collab.data || []).forEach(c => { COLLAB_POR_POST[c.post_id] = c; });
   canaisPorPost = {};
   (canais.data || []).forEach(c => { canaisPorPost[c.post_id] = c; });
   if(error){ kanbanEl.innerHTML = `<div class="empty">Erro: ${esc(error.message)}</div>`; return; }
 
   const cols = [
     ['rascunho','Rascunho'], ['em_aprovacao','Aguardando cliente'], ['ajuste_pedido','Cliente pediu ajuste'],
-    ['aprovado','Aprovado'], ['agendado','Agendado'], ['publicado','Publicado']
+    ['aprovado','Aprovado'], ['agendado','Agendado'], ['publicado','Publicado'], ['falhou','Falhou']
   ];
   const posts = data || [];
+  posts.forEach(p => { p._brand = currentBrand.id; });
   kanbanEl.innerHTML = `<div class="kanban">${cols.map(([key,label]) => {
-    const items = posts.filter(p => p.status === key);
+    const items = posts.filter(p => p.status === key || (key === 'agendado' && p.status === 'publicando'));
+    if(key === 'falhou' && !items.length) return '';
     return `<div class="kanban-col"><h3>${label} (${items.length})</h3>${items.map(p => postCard(p)).join('') || '<div class="muted">—</div>'}</div>`;
   }).join('')}</div>`;
 }
@@ -382,6 +408,7 @@ function postCard(p){
     <h4>${esc(p.titulo_interno||'Sem título')}</h4>
     <div class="muted" style="font-size:12px;max-height:60px;overflow:hidden;">${esc((p.legenda_atual||'').slice(0,140))}</div>
     ${comments}
+    ${((COLLAB_POR_POST[p.id] || {}).final || []).length && p.formato !== 'story' ? `<div class="muted" style="font-size:12px;margin-top:6px;">🤝 Collab: ${fmtArrobas(COLLAB_POR_POST[p.id].final)}</div>` : ''}
     <div class="canais-card" id="canais-${p.id}">${chipsCanais(p)}</div>
     <div class="row" style="margin-top:8px;">
       <button class="btn btn-outline" style="flex:1;" onclick="openPostDetail('${p.id}')">Abrir</button>
@@ -537,6 +564,9 @@ async function openEditBrand(){
       </div>
       ${tzInvalido ? `<div class="muted" style="margin-bottom:12px;color:var(--vermelho);">O fuso gravado ("${esc(b.timezone)}") não é válido. Escolha um da lista e salve.</div>` : ''}
       ${temAssinatura ? `<div class="field"><label>Assinatura padrão</label><textarea id="eb-sig">${esc(assinatura)}</textarea></div>` : ''}
+      ${Array.isArray(b.colaboradores_padrao) ? `<div class="field"><label>Collab padrão (entra em todo feed, reel e carrossel)</label>
+        <input id="eb-collab" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="@conta (até 3)" value="${esc(b.colaboradores_padrao.map(u => '@' + u).join(', '))}">
+        <div class="muted" style="margin-top:4px;">Deixe vazio se este cliente não faz collab fixo. Cada post ainda pode ter o seu.</div></div>` : ''}
       <div class="muted" style="margin-bottom:12px;">O link secreto de aprovação não muda.</div>
       <div class="row" style="justify-content:flex-end;">
         <button class="btn btn-outline" onclick="closeModal()">Cancelar</button>
@@ -566,6 +596,16 @@ async function saveBrand(){
   if(sigEl && sigEl.value !== window._ebAssinaturaOriginal){
     const { error: e2 } = await postaAiClient.rpc('posta_ai_admin_set_caption_block', { p_brand_id: currentBrand.id, p_conteudo: sigEl.value });
     if(e2){ closeModal(); toast('Marca salva, mas a assinatura falhou: '+e2.message); await loadBrands(); return; }
+  }
+  const collabEl = document.getElementById('eb-collab');
+  if(collabEl){
+    const lista = lerArrobas(collabEl.value);
+    const antes = (currentBrand.colaboradores_padrao || []).join(',');
+    if(lista.join(',') !== antes){
+      if(lista.some(u => !arrobaValida(u)) || lista.length > 3){ btn.disabled = false; toast('Collab padrão: até 3 contas, só letras, números, ponto e _.'); return; }
+      const { error: e3 } = await postaAiClient.rpc('posta_ai_admin_set_colaboradores_padrao', { p_brand_id: currentBrand.id, p_colaboradores: lista });
+      if(e3){ closeModal(); toast('Marca salva, mas o collab padrão falhou: '+e3.message); await loadBrands(); return; }
+    }
   }
   closeModal();
   toast('Marca atualizada.');
@@ -600,6 +640,8 @@ function openNewPost(){
       </div>
       <div class="field"><label>Arquivos (vídeo ou imagem — selecione vários pra virar carrossel)</label><input id="np-file" type="file" accept="video/*,image/*" multiple></div>
       <div class="field"><label>Legenda</label><textarea id="np-legenda" placeholder="Corpo da legenda (a assinatura padrão entra sozinha na hora de postar)"></textarea></div>
+      <div class="field"><label>Collab no Instagram (opcional, até 3)</label><input id="np-collab" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="@conta1, @conta2">
+        <div class="muted" style="margin-top:4px;">Não vale pra story. A legenda não muda: o collab vai à parte.</div></div>
       <div id="np-progress" class="muted"></div>
       <div class="row" style="justify-content:flex-end;">
         <button class="btn btn-outline" onclick="closeModal()">Cancelar</button>
@@ -619,6 +661,8 @@ async function createPost(){
   const submitBtn = document.getElementById('np-submit');
 
   if(!files.length){ toast('Escolhe pelo menos um arquivo.'); return; }
+  const collab = lerArrobas((document.getElementById('np-collab') || {}).value);
+  if(collab.some(u => !arrobaValida(u)) || collab.length > 3){ toast('Collab: até 3 contas, só letras, números, ponto e _.'); return; }
   submitBtn.disabled = true;
 
   const assets = [];
@@ -633,11 +677,15 @@ async function createPost(){
   }
 
   progress.textContent = 'Salvando post...';
-  const { error } = await postaAiClient.rpc('posta_ai_admin_create_post', {
+  const { data: novoId, error } = await postaAiClient.rpc('posta_ai_admin_create_post', {
     p_brand_id: currentBrand.id, p_titulo: titulo, p_formato: formato, p_legenda: legenda,
     p_assets: assets
   });
   if(error){ progress.textContent=''; toast('Erro: '+error.message); submitBtn.disabled=false; return; }
+  if(collab.length && formato !== 'story' && novoId){
+    const { error: eC } = await postaAiClient.rpc('posta_ai_admin_set_colaboradores_post', { p_post_id: novoId, p_colaboradores: collab });
+    if(eC) toast('Conteúdo criado, mas o collab não salvou: ' + eC.message);
+  }
 
   closeModal();
   toast(`Conteúdo criado como rascunho (${assets.length} arquivo${assets.length>1?'s':''}).`);
@@ -648,6 +696,7 @@ async function createPost(){
 async function openPostDetail(id){
   const p = postsById[id];
   if(!p) return;
+  usarMarcaDoPost(id);
   document.getElementById('modal-root').innerHTML = `
   <div class="center" style="position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:40;overflow:auto;padding:24px 0;">
     <div class="card" style="width:560px;max-width:92vw;max-height:88vh;overflow:auto;">
@@ -664,6 +713,7 @@ async function openPostDetail(id){
         <label>Assinatura padrão da marca (referência)</label>
         <textarea id="pd-sig" disabled style="opacity:.7;">Carregando...</textarea>
       </div>
+      <div class="field" id="pd-collab"><label>Collab no Instagram</label><div class="muted">Carregando…</div></div>
       <div class="row" style="flex-wrap:wrap;">
         <button class="btn btn-outline" onclick="saveCaption('${p.id}')">Salvar legenda</button>
         <button class="btn btn-primary" onclick="copyFullContent('${p.id}')">Copiar legenda + assinatura</button>
@@ -686,6 +736,7 @@ async function openPostDetail(id){
     </div>
   `).join('') || '<div class="muted">Sem arquivos.</div>';
 
+  carregarCollabPost(p);
   const { data: sig } = await postaAiClient.rpc('posta_ai_admin_get_caption_block', { p_brand_id: currentBrand.id });
   const sigEl = document.getElementById('pd-sig');
   if(sigEl){ sigEl.value = sig || ''; }
@@ -709,6 +760,7 @@ function copyFullContent(id){
 }
 
 function openSchedule(id){
+  usarMarcaDoPost(id);
   const atual = postsById[id] && postsById[id].status === 'agendado' ? postsById[id].agendado_para : null;
   // datetime-local quer "AAAA-MM-DDTHH:MM" no horário do aparelho
   const pre = atual ? new Date(new Date(atual).getTime() - new Date(atual).getTimezoneOffset()*60000).toISOString().slice(0,16) : '';
@@ -734,6 +786,405 @@ async function doSchedule(id){
   closeModal();
   toast('Agendado.');
   loadPosts();
+}
+
+
+// =====================================================================
+// VISÃO DA AGÊNCIA (17/12/2026)
+// Pedido da Luciana: no celular, ver de todos os clientes o que está em rascunho,
+// em aprovação e aprovado (indo pra agendar), o calendário de todos juntos, os
+// relatórios, a tela igual à do cliente, e arquivar ou excluir cliente com facilidade.
+// Abas: Visão geral · Calendário · Por cliente (a tela de antes) · Clientes.
+// Lê com as mesmas RPCs de antes, uma chamada por marca (são poucas marcas).
+// =====================================================================
+var VISAO = 'geral';
+var TUDO_CARREGADO = false;
+var POSTS_TODOS = [];      // posts de todas as marcas ativas, cada um com _brand
+var LINKS_REL = {};        // brand_id -> link do relatório (migration 13); sem dash, não tem
+var COLLAB_POR_POST = {};  // post_id -> { proprios, final } (migration 17)
+var ERROS_MARCAS = [];
+var GRUPO = 'aprovacao';
+var FILTRO_MARCA = 'todas';
+var CAL_DIA_AG = null;
+
+// sem a migration 17 a coluna não existe: tudo conta como ativo
+function ativa(b){ return !!b && !b.arquivada_em; }
+function linkCliente(b){
+  return `${location.origin}${location.pathname.replace('index.html','')}cliente.html?t=${b.secret_token}`;
+}
+function marcaDe(id){ return brands.find(b => b.id === id) || null; }
+function usarMarcaDoPost(id){
+  const p = postsById[id];
+  const b = p && p._brand && marcaDe(p._brand);
+  if(b) currentBrand = b;
+}
+
+// Uma cor por cliente, sempre a mesma (ordem de criação da marca).
+const CORES_MARCA = ['#ffd600', '#25f4ee', '#ff7a93', '#d08bff', '#4ade80', '#ff9f1c', '#4d9fff', '#ff6ec7', '#c8e64a', '#f5f5f5'];
+function corMarca(id){
+  const ordem = brands.slice().sort((a, b) => String(a.criado_em).localeCompare(String(b.criado_em)));
+  const i = ordem.findIndex(b => b.id === id);
+  return CORES_MARCA[(i < 0 ? 0 : i) % CORES_MARCA.length];
+}
+function chipMarca(id){
+  const b = marcaDe(id);
+  return `<span class="marca-chip"><i class="bol" style="--cor:${corMarca(id)}"></i>${esc(b ? b.nome : '—')}</span>`;
+}
+
+const GRUPOS = [
+  { id:'rascunho',  rotulo:'Rascunho',                st:['rascunho'] },
+  { id:'aprovacao', rotulo:'Em aprovação',            st:['em_aprovacao'] },
+  { id:'ajuste',    rotulo:'Ajuste pedido',           st:['ajuste_pedido'] },
+  { id:'agendar',   rotulo:'Aprovado, falta agendar', st:['aprovado'] },
+  { id:'agendado',  rotulo:'Agendado',                st:['agendado', 'publicando'] },
+  { id:'falhou',    rotulo:'Falhou',                  st:['falhou'] },
+];
+function grupoDoPost(p){ const g = GRUPOS.find(g => g.st.includes(p.status)); return g ? g.id : null; }
+
+function seloFormato(p){
+  const n = (p.assets || []).length;
+  if(p.formato === 'story') return '📲 Story';
+  if(p.formato === 'carrossel' || n > 1) return `🖼️ Carrossel · ${n}`;
+  if(p.formato === 'reel') return '🎬 Reel';
+  return '🖼️ Feed';
+}
+
+// Dia (AAAA-MM-DD) no fuso da marca, que é o fuso em que o post sai.
+function chaveNoFuso(iso, tz){
+  try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year:'numeric', month:'2-digit', day:'2-digit' }).format(new Date(iso)); }
+  catch(_) { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+}
+function horaNoFuso(iso, tz){
+  try { return new Date(iso).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit', timeZone: tz }); }
+  catch(_) { return new Date(iso).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' }); }
+}
+function dataCurta(iso, tz){
+  try { return new Date(iso).toLocaleDateString('pt-BR', { day:'2-digit', month:'2-digit', timeZone: tz }); }
+  catch(_) { return new Date(iso).toLocaleDateString('pt-BR', { day:'2-digit', month:'2-digit' }); }
+}
+function fmtArrobas(lista){ return (lista || []).map(u => '@' + esc(u)).join(', '); }
+
+// ---------- abas ----------
+function desenharAbasVisao(){
+  const aba = (id, rotulo) => `<button class="aba${VISAO === id ? ' ativa' : ''}" role="tab" aria-selected="${VISAO === id}" onclick="trocarVisao('${id}')">${rotulo}</button>`;
+  document.getElementById('visoes').innerHTML =
+    aba('geral', 'Visão geral') + aba('calendario', 'Calendário') + aba('cliente', 'Por cliente') + aba('clientes', 'Clientes');
+}
+function trocarVisao(v){ VISAO = v; desenharVisao(); window.scrollTo(0, 0); }
+
+async function desenharVisao(){
+  const el = document.getElementById('visao');
+  if(!el) return;
+  desenharAbasVisao();
+  if(VISAO === 'cliente'){ montarPorCliente(el); return; }
+  if(!TUDO_CARREGADO) el.innerHTML = `<div class="empty"><div class="spinner" style="margin:0 auto;"></div></div>`;
+  await carregarTudo();
+  if(VISAO !== 'geral' && VISAO !== 'calendario' && VISAO !== 'clientes') return;
+  const aviso = ERROS_MARCAS.length ? `<div class="card aviso-erro">Não consegui ler: ${ERROS_MARCAS.map(esc).join(', ')}. Puxe a tela pra baixo pra tentar de novo.</div>` : '';
+  el.innerHTML = aviso + (VISAO === 'geral' ? visaoGeral() : VISAO === 'calendario' ? calendarioAgencia() : visaoClientes());
+  ligarMiniaturasAg(el);
+}
+
+async function carregarTudo(){
+  if(TUDO_CARREGADO) return;
+  const ativas = brands.filter(ativa);
+  const res = await Promise.all(ativas.map(async b => {
+    const [posts, rel, collab] = await Promise.all([
+      postaAiClient.rpc('posta_ai_admin_list_posts', { p_brand_id: b.id }),
+      postaAiClient.rpc('posta_ai_client_link_resultados', { p_token: b.secret_token }),
+      postaAiClient.rpc('posta_ai_admin_colaboradores_posts', { p_brand_id: b.id }),
+    ]);
+    return { b, posts, rel, collab };
+  }));
+  POSTS_TODOS = []; LINKS_REL = {}; ERROS_MARCAS = [];
+  res.forEach(({ b, posts, rel, collab }) => {
+    if(posts.error) ERROS_MARCAS.push(b.nome);
+    (posts.data || []).forEach(p => { p._brand = b.id; postsById[p.id] = p; POSTS_TODOS.push(p); });
+    const l = rel && rel.data;
+    if(typeof l === 'string' && l.startsWith('https://')) LINKS_REL[b.id] = l;
+    (collab && collab.data || []).forEach(c => { COLLAB_POR_POST[c.post_id] = c; });
+  });
+  TUDO_CARREGADO = true;
+}
+
+// ---------- Visão geral ----------
+function visaoGeral(){
+  const ativas = brands.filter(ativa);
+  if(!ativas.length) return `<div class="empty">Nenhum cliente ativo. Crie um em <b>Clientes</b>.</div>`;
+  const conta = {};
+  GRUPOS.forEach(g => { conta[g.id] = 0; });
+  POSTS_TODOS.forEach(p => { const g = grupoDoPost(p); if(g) conta[g]++; });
+
+  const visiveis = GRUPOS.filter(g => g.id !== 'falhou' || conta.falhou);
+  if(!visiveis.some(g => g.id === GRUPO)) GRUPO = 'aprovacao';
+  let h = `<div class="status-grade">${visiveis.map(g => `
+    <button class="status-btn${GRUPO === g.id ? ' ativo' : ''}${g.id === 'falhou' ? ' alerta' : ''}" aria-pressed="${GRUPO === g.id}" onclick="escolherGrupo('${g.id}')">
+      <b>${conta[g.id]}</b><span>${g.rotulo}</span>
+    </button>`).join('')}</div>`;
+
+  const g = GRUPOS.find(x => x.id === GRUPO);
+  const lista = POSTS_TODOS.filter(p => g.st.includes(p.status))
+    .sort((a, b) => GRUPO === 'agendado'
+      ? String(a.agendado_para).localeCompare(String(b.agendado_para))
+      : String(b.criado_em).localeCompare(String(a.criado_em)));
+  h += `<h3 class="secao-titulo">${g.rotulo} <span class="muted">· todos os clientes</span></h3>`;
+  h += lista.length ? `<div class="ag-lista">${lista.map(itemAgencia).join('')}</div>`
+                    : `<div class="empty" style="padding:28px 16px;">Nada em "${g.rotulo.toLowerCase()}" agora.</div>`;
+
+  h += `<h3 class="secao-titulo" style="margin-top:28px;">Por cliente</h3><div class="ag-lista">${ativas.map(linhaCliente).join('')}</div>`;
+  return h;
+}
+function escolherGrupo(id){ GRUPO = id; desenharVisao(); }
+
+function miniAg(p){
+  const m = (p.assets || [])[0];
+  if(!m) return '';
+  return m.tipo === 'video' && !m.thumb
+    ? `<video data-mini="${esc(m.url)}#t=1" muted playsinline preload="none" tabindex="-1" onerror="this.remove()"></video>`
+    : `<img src="${esc(m.thumb || m.url)}" alt="" loading="lazy" onerror="this.remove()">`;
+}
+
+function itemAgencia(p){
+  const b = marcaDe(p._brand) || {};
+  const quando = p.agendado_para
+    ? `${p.status === 'publicado' ? 'Saiu' : 'Sai'} ${dataCurta(p.agendado_para, b.timezone)} às ${horaNoFuso(p.agendado_para, b.timezone)}`
+    : `Criado ${dataCurta(p.criado_em, b.timezone)}`;
+  const ultimoCliente = (p.comentarios || []).filter(c => c.autor !== 'editor').slice(-1)[0];
+  const col = COLLAB_POR_POST[p.id];
+  let acao = '';
+  if(p.status === 'rascunho') acao = `<button class="btn btn-outline" onclick="sendForApproval('${p.id}')">Enviar pra aprovação</button>`;
+  if(p.status === 'aprovado') acao = `<button class="btn btn-primary" onclick="openSchedule('${p.id}')">Agendar</button>`;
+  if(p.status === 'agendado') acao = `<button class="btn btn-outline" onclick="openSchedule('${p.id}')">Reagendar</button>`;
+  return `<div class="ag-item">
+    <span class="cal-mini" aria-hidden="true">${miniAg(p)}</span>
+    <div class="ag-texto">
+      ${chipMarca(p._brand)}
+      <b>${esc(p.titulo_interno || 'Sem título')}</b>
+      <span><span class="selo selo-sm">${seloFormato(p)}</span> <span class="tag tag-${p.status}">${statusLabel(p.status)}</span></span>
+      <span class="muted">${quando}</span>
+      ${col && col.final && col.final.length && p.formato !== 'story' ? `<span class="muted">🤝 Collab: ${fmtArrobas(col.final)}</span>` : ''}
+      ${ultimoCliente && p.status === 'ajuste_pedido' ? `<div class="comment"><b>Cliente:</b> ${esc(ultimoCliente.texto)}</div>` : ''}
+      <div class="ag-acoes">
+        <button class="btn btn-outline" onclick="openPostDetail('${p.id}')">Abrir</button>
+        ${acao}
+      </div>
+    </div>
+  </div>`;
+}
+
+function botaoRelatorio(b){
+  return LINKS_REL[b.id]
+    ? `<a class="btn btn-outline" href="${esc(LINKS_REL[b.id])}" target="_blank" rel="noopener noreferrer">📊 Relatório</a>`
+    : `<span class="muted sem-rel">📊 Sem relatório ligado</span>`;
+}
+
+function linhaCliente(b){
+  const ps = POSTS_TODOS.filter(p => p._brand === b.id);
+  const n = st => ps.filter(p => st.includes(p.status)).length;
+  const partes = GRUPOS.map(g => [g, n(g.st)]).filter(([g, k]) => k || ['rascunho', 'aprovacao', 'agendar'].includes(g.id));
+  return `<div class="ag-cliente">
+    <div class="row-between" style="gap:8px;">${chipMarca(b.id)}<span class="muted">@${esc(b.handle || '—')}</span></div>
+    <div class="cliente-cont">${partes.map(([g, k]) => `<span><b>${k}</b> ${g.rotulo.toLowerCase()}</span>`).join('')}</div>
+    <div class="ag-acoes">
+      <a class="btn btn-outline" href="${esc(linkCliente(b))}&agencia=1" target="_blank" rel="noopener">👀 Ver como o cliente</a>
+      ${botaoRelatorio(b)}
+      <button class="btn btn-outline" onclick="abrirMarca('${b.id}')">Abrir painel</button>
+    </div>
+  </div>`;
+}
+function abrirMarca(id){ currentBrand = marcaDe(id); trocarVisao('cliente'); }
+
+// ---------- Calendário de todos ----------
+function calendarioAgencia(){
+  const ativas = brands.filter(ativa);
+  const comData = POSTS_TODOS.filter(p => p.agendado_para && p.status !== 'rascunho');
+  const filtrados = comData.filter(p => FILTRO_MARCA === 'todas' || p._brand === FILTRO_MARCA);
+  const porDia = {};
+  filtrados.forEach(p => {
+    const k = chaveNoFuso(p.agendado_para, (marcaDe(p._brand) || {}).timezone);
+    (porDia[k] = porDia[k] || []).push(p);
+  });
+  Object.values(porDia).forEach(l => l.sort((a, b) => a.agendado_para.localeCompare(b.agendado_para)));
+
+  const hoje = chaveNoFuso(new Date().toISOString());
+  if(!CAL_DIA_AG) CAL_DIA_AG = hoje;
+  const [ano, m] = CAL_DIA_AG.split('-').map(Number);
+  const primeiro = new Date(ano, m - 1, 1);
+
+  const filtro = (id, rotulo) => `<button class="filtro${FILTRO_MARCA === id ? ' ativo' : ''}" aria-pressed="${FILTRO_MARCA === id}" onclick="filtrarMarca('${id}')">${rotulo}</button>`;
+  let h = `<div class="filtros">${filtro('todas', 'Todos')}${ativas.map(b => filtro(b.id, `<i class="bol" style="--cor:${corMarca(b.id)}"></i>${esc(b.nome)}`)).join('')}</div>
+    <p class="muted" style="margin:-6px 0 12px;">Bolinha cheia: agendado ou publicado. Vazada: ainda falta o cliente aprovar ou você agendar.</p>
+    <div class="cal-topo">
+      <button class="btn btn-outline" aria-label="Mês anterior" onclick="mudarMesAg(-1)">‹</button>
+      <h3 aria-live="polite">${primeiro.toLocaleDateString('pt-BR', { month:'long', year:'numeric' })}</h3>
+      <button class="btn btn-outline" aria-label="Próximo mês" onclick="mudarMesAg(1)">›</button>
+    </div>
+    <div class="cal-mes">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'].map(x => `<span class="cal-sem" aria-hidden="true">${x}</span>`).join('')}`;
+  for(let d = 1; d <= new Date(ano, m, 0).getDate(); d++){
+    const k = `${ano}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const ps = porDia[k] || [];
+    const cheio = p => ['agendado', 'publicando', 'publicado'].includes(p.status);
+    const rotulo = `${new Date(ano, m - 1, d).toLocaleDateString('pt-BR', { weekday:'long', day:'numeric', month:'long' })}: ${ps.length ? ps.length + (ps.length > 1 ? ' posts' : ' post') : 'nada marcado'}`;
+    h += `<button class="cal-dia${k === hoje ? ' hoje' : ''}${k === CAL_DIA_AG ? ' sel' : ''}" ${d === 1 ? `style="grid-column:${primeiro.getDay() + 1}"` : ''} aria-label="${rotulo}" aria-pressed="${k === CAL_DIA_AG}" onclick="escolherDiaAg('${k}')"><b>${d}</b><span class="cal-bols">${ps.map(p => `<i class="bol${cheio(p) ? '' : ' vazada'}" style="--cor:${corMarca(p._brand)}"></i>`).join('')}</span></button>`;
+  }
+  const doDia = porDia[CAL_DIA_AG] || [];
+  const [a2, m2, d2] = CAL_DIA_AG.split('-').map(Number);
+  return h + `</div>
+    <section class="cal-semana"><h3>${new Date(a2, m2 - 1, d2).toLocaleDateString('pt-BR', { weekday:'long', day:'numeric', month:'long' })}</h3>
+    ${doDia.length ? `<div class="ag-lista">${doDia.map(itemAgencia).join('')}</div>` : `<p class="muted">Nada marcado neste dia${FILTRO_MARCA === 'todas' ? '' : ' para este cliente'}.</p>`}</section>`;
+}
+function filtrarMarca(id){ FILTRO_MARCA = id; desenharVisao(); }
+function escolherDiaAg(k){ CAL_DIA_AG = k; desenharVisao(); }
+function mudarMesAg(n){
+  const [a, m] = CAL_DIA_AG.split('-').map(Number);
+  const alvo = new Date(a, m - 1 + n, 1);
+  const hoje = chaveNoFuso(new Date().toISOString());
+  const k = `${alvo.getFullYear()}-${String(alvo.getMonth() + 1).padStart(2, '0')}-01`;
+  CAL_DIA_AG = k.slice(0, 7) === hoje.slice(0, 7) ? hoje : k;
+  desenharVisao();
+}
+
+// vídeo só baixa quando a miniatura chega perto da tela
+function ligarMiniaturasAg(el){
+  const vs = el.querySelectorAll('[data-mini]');
+  if(!vs.length) return;
+  if(!('IntersectionObserver' in window)){ vs.forEach(v => { v.src = v.dataset.mini; }); return; }
+  const obs = new IntersectionObserver(es => es.forEach(e => {
+    if(!e.isIntersecting) return;
+    obs.unobserve(e.target);
+    e.target.src = e.target.dataset.mini;
+  }), { rootMargin:'300px' });
+  vs.forEach(v => obs.observe(v));
+}
+
+// ---------- Clientes: ver como o cliente, relatório, arquivar, excluir ----------
+function visaoClientes(){
+  const ativas = brands.filter(ativa);
+  const arquivadas = brands.filter(b => !ativa(b));
+  const linha = b => `<div class="ag-cliente">
+    <div class="row-between" style="gap:8px;">${chipMarca(b.id)}<span class="muted">@${esc(b.handle || '—')}</span></div>
+    <div class="ag-acoes">
+      <a class="btn btn-outline" href="${esc(linkCliente(b))}&agencia=1" target="_blank" rel="noopener">👀 Ver como o cliente</a>
+      <button class="btn btn-outline" onclick="copyLink('${esc(linkCliente(b))}')">Copiar link do cliente</button>
+      ${botaoRelatorio(b)}
+      <button class="btn btn-outline" onclick="abrirMarca('${b.id}')">Abrir painel</button>
+      <button class="btn btn-outline" onclick="confirmarArquivar('${b.id}')">Arquivar</button>
+      <button class="btn btn-outline btn-perigo" onclick="confirmDeleteBrand('${b.id}')">Excluir</button>
+    </div>
+  </div>`;
+  const linhaArq = b => `<div class="ag-cliente arquivada">
+    <div class="row-between" style="gap:8px;">${chipMarca(b.id)}<span class="muted">arquivado em ${new Date(b.arquivada_em).toLocaleDateString('pt-BR')}</span></div>
+    <div class="ag-acoes">
+      <button class="btn btn-outline" onclick="arquivarMarca('${b.id}', false)">Restaurar</button>
+      <button class="btn btn-outline" onclick="abrirMarca('${b.id}')">Abrir painel</button>
+      <button class="btn btn-outline btn-perigo" onclick="confirmDeleteBrand('${b.id}')">Excluir</button>
+    </div>
+  </div>`;
+  return `<div class="row-between" style="margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+      <span class="muted">${ativas.length} ativo${ativas.length === 1 ? '' : 's'}${arquivadas.length ? ` · ${arquivadas.length} arquivado${arquivadas.length === 1 ? '' : 's'}` : ''}</span>
+      <button class="btn btn-primary" onclick="openNewBrand()">+ Novo cliente</button>
+    </div>
+    <p class="muted" style="margin-top:0;"><b>Arquivar</b> tira o cliente da frente sem apagar nada e dá pra restaurar. <b>Excluir</b> apaga tudo dele e não tem volta.</p>
+    <div class="ag-lista">${ativas.map(linha).join('') || '<div class="muted">Nenhum cliente ativo.</div>'}</div>
+    ${arquivadas.length ? `<h3 class="secao-titulo" style="margin-top:28px;">Arquivados</h3><div class="ag-lista">${arquivadas.map(linhaArq).join('')}</div>` : ''}`;
+}
+
+async function confirmarArquivar(id){
+  const b = marcaDe(id);
+  if(!b) return;
+  let ps = POSTS_TODOS.filter(p => p._brand === id);
+  if(!TUDO_CARREGADO || !ps.length){
+    const { data } = await postaAiClient.rpc('posta_ai_admin_list_posts', { p_brand_id: id });
+    ps = data || [];
+  }
+  const agendados = ps.filter(p => p.status === 'agendado' || p.status === 'publicando').length;
+  const pendentes = ps.filter(p => p.status === 'em_aprovacao' || p.status === 'ajuste_pedido').length;
+  document.getElementById('modal-root').innerHTML = `
+  <div class="center" style="position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;">
+    <div class="card" style="width:420px;max-width:92vw;">
+      <h3 style="margin-top:0;">Arquivar "${esc(b.nome)}"?</h3>
+      <p class="muted">Sai da visão geral, do calendário e da lista de clientes. Nada é apagado e você restaura quando quiser, na aba Clientes.</p>
+      ${agendados ? `<p class="aviso-amarelo">${agendados} post${agendados > 1 ? 's' : ''} agendado${agendados > 1 ? 's continuam' : ' continua'} saindo na hora marcada. Se não é pra sair, reagende ou exclua antes.</p>` : ''}
+      ${pendentes ? `<p class="muted">${pendentes} post${pendentes > 1 ? 's esperam' : ' espera'} o cliente. O link dele continua abrindo.</p>` : ''}
+      <div class="row" style="justify-content:flex-end;">
+        <button class="btn btn-outline" onclick="closeModal()">Cancelar</button>
+        <button class="btn btn-primary" onclick="arquivarMarca('${b.id}', true)">Arquivar</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+async function arquivarMarca(id, arquivar){
+  const b = marcaDe(id);
+  const { error } = await postaAiClient.rpc('posta_ai_admin_arquivar_brand', { p_brand_id: id, p_arquivar: arquivar });
+  if(error){
+    toast(/does not exist|schema cache|Could not find/i.test(error.message)
+      ? 'Arquivar ainda não está ligado no banco (falta aplicar a migration 17).'
+      : 'Erro: ' + error.message);
+    return;
+  }
+  closeModal();
+  toast(arquivar ? `"${b.nome}" arquivado. Dá pra restaurar na aba Clientes.` : `"${b.nome}" voltou pra lista.`);
+  if(arquivar && currentBrand?.id === id){ currentBrand = null; if(VISAO === 'cliente') VISAO = 'clientes'; }
+  await loadBrands();
+}
+
+// ---------- Collab no Instagram (migration 14 no publicador + 17 no painel) ----------
+// Automático: o publicador manda as contas pra Meta (feed, reel e carrossel; story não aceita).
+// À mão: o painel mostra o caminho no app e copia as @ pra colar no convite.
+// A legenda não muda: collab é um campo à parte, não texto.
+function lerArrobas(txt){
+  return [...new Set(String(txt || '').split(/[\s,;]+/).map(u => u.trim().replace(/^@+/, '').toLowerCase()).filter(Boolean))];
+}
+function arrobaValida(u){ return /^[a-z0-9._]{1,30}$/.test(u); }
+
+async function carregarCollabPost(p){
+  const el = document.getElementById('pd-collab');
+  if(!el) return;
+  if(p.formato === 'story'){ el.innerHTML = `<label>Collab no Instagram</label><div class="muted">Story não aceita collab no Instagram.</div>`; return; }
+  const { data, error } = await postaAiClient.rpc('posta_ai_admin_colaboradores_post', { p_post_id: p.id });
+  if(!document.getElementById('pd-collab')) return;
+  if(error){ el.innerHTML = `<label>Collab no Instagram</label><div class="muted">O collab ainda não está ligado no banco (falta aplicar a migration 17).</div>`; return; }
+  const d = data || {};
+  const proprios = d.proprios || [], padrao = d.padrao || [], final = d.final || [];
+  const saiu = ['publicando', 'publicado', 'falhou'].includes(p.status);
+  el.innerHTML = `
+    <label>Collab no Instagram (até 3 contas)</label>
+    ${padrao.length ? `<div class="muted" style="margin-bottom:6px;">Padrão do cliente, entra sozinho: ${fmtArrobas(padrao)}</div>` : ''}
+    <div class="row" style="gap:8px;flex-wrap:wrap;">
+      <input id="pd-collab-in" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" style="flex:1;min-width:180px;"
+        placeholder="@conta1, @conta2" value="${esc(proprios.map(u => '@' + u).join(', '))}" ${saiu ? 'disabled' : ''}>
+      ${saiu ? '' : `<button class="btn btn-outline" onclick="salvarCollabPost('${p.id}')">Salvar collab</button>`}
+    </div>
+    ${final.length ? `
+      <div class="collab-final">🤝 Vai sair como collab com <b>${fmtArrobas(final)}</b></div>
+      <div class="collab-manual">
+        <b>Agendado aqui:</b> o sistema manda o convite sozinho. Se o Instagram recusar uma conta (perfil privado ou @ errado), o post sai sem collab e não atrasa.<br>
+        <b>Postando à mão:</b> no Instagram, antes de compartilhar, toque em <b>Marcar pessoas › Convidar colaborador</b> e adicione ${fmtArrobas(final)}.
+        <div style="margin-top:8px;"><button class="btn btn-outline" onclick="copiarArrobas('${p.id}')">Copiar as @ do collab</button></div>
+      </div>
+      <div class="muted" style="margin-top:6px;">A legenda não muda: o collab não entra no texto. O post aparece no perfil das contas convidadas que aceitarem, com a mesma legenda.</div>`
+      : `<div class="muted" style="margin-top:6px;">Sem collab neste post.</div>`}`;
+  el.dataset.final = final.join(' ');
+}
+
+async function salvarCollabPost(id){
+  const lista = lerArrobas(document.getElementById('pd-collab-in').value);
+  const ruim = lista.filter(u => !arrobaValida(u));
+  if(ruim.length){ toast(`Conta inválida: @${ruim[0]}. Use só letras, números, ponto e _.`); return; }
+  if(lista.length > 3){ toast('O Instagram aceita até 3 contas no collab.'); return; }
+  const { error } = await postaAiClient.rpc('posta_ai_admin_set_colaboradores_post', { p_post_id: id, p_colaboradores: lista });
+  if(error){ toast('Erro ao salvar collab: ' + error.message); return; }
+  toast(lista.length ? 'Collab salvo.' : 'Collab tirado deste post.');
+  carregarCollabPost(postsById[id]);
+  TUDO_CARREGADO = false;
+}
+
+function copiarArrobas(){
+  const el = document.getElementById('pd-collab');
+  const final = (el && el.dataset.final || '').split(' ').filter(Boolean);
+  navigator.clipboard.writeText(final.map(u => '@' + u).join(' '));
+  toast('As @ do collab foram copiadas.');
 }
 
 init();

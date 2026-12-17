@@ -82,11 +82,25 @@ const brandLabel = document.getElementById('brand-label');
 // Nota: o token só fica no aparelho de quem já tinha o link — ele já está no
 // histórico e no atalho do navegador; o localStorage não amplia o acesso.
 const CHAVE_TOKEN = 'aprovi_token';
+// Modo agência (17/12/2026): o painel abre esta tela com &agencia=1 pra Luciana ver
+// exatamente o que a cliente vê. Só olha: quem aprova é sempre a cliente (a decisão
+// fica gravada como dela). Também não grava o token, pra não trocar a marca do app
+// instalado no aparelho.
+const MODO_AGENCIA = params.get('agencia') === '1';
 let TOKEN = params.get('t');
 try {
-  if (TOKEN) localStorage.setItem(CHAVE_TOKEN, TOKEN);
-  else TOKEN = localStorage.getItem(CHAVE_TOKEN);
+  if (TOKEN && !MODO_AGENCIA) localStorage.setItem(CHAVE_TOKEN, TOKEN);
+  else if (!TOKEN) TOKEN = localStorage.getItem(CHAVE_TOKEN);
 } catch (_) { /* modo privado: segue só com o ?t= da URL */ }
+if (MODO_AGENCIA) {
+  document.body.classList.add('modo-agencia');
+  appEl.insertAdjacentHTML('beforebegin', `<div class="aviso-agencia" role="status">👀 <b>Você está vendo como o cliente vê.</b> Aqui você só olha: aprovar, pedir ajuste e mudar a assinatura ficam com o cliente. <a href="index.html">Voltar ao painel</a></div>`);
+}
+function soOlhando(){
+  if(!MODO_AGENCIA) return false;
+  toast('Modo agência: aqui você só olha. Quem decide é o cliente, pelo link dele.');
+  return true;
+}
 
 function esc(s){ return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function toast(msg){
@@ -218,13 +232,17 @@ async function loadFeed(){
       : `<div class="empty">Link inválido. Peça o link certo pra Luciana.</div>`;
     return;
   }
-  const [{ data, error }, canais, opcoesTT, redes, resultados] = await Promise.all([
+  const [{ data, error }, canais, opcoesTT, redes, resultados, collab] = await Promise.all([
     postaAiClient.rpc('posta_ai_client_feed', { p_token: TOKEN }),
     postaAiClient.rpc('posta_ai_client_canais_posts', { p_token: TOKEN }),
     postaAiClient.rpc('posta_ai_client_opcoes_tiktok', { p_token: TOKEN }),
     postaAiClient.rpc('posta_ai_client_redes_marca', { p_token: TOKEN }),
     postaAiClient.rpc('posta_ai_client_link_resultados', { p_token: TOKEN }),
+    postaAiClient.rpc('posta_ai_client_colaboradores', { p_token: TOKEN }),
   ]);
+  // migration 17: collab de cada post (sem ela a chamada falha e a tela segue sem a linha)
+  COLLAB_POST = {};
+  (collab && collab.data || []).forEach(c => { COLLAB_POST[c.post_id] = c.colaboradores || []; });
   // migration 13: marca com dash de resultados ganha o link na lupa; sem ela, "não acoplado"
   const linkRes = resultados && resultados.data;
   if(typeof linkRes === 'string' && linkRes.startsWith('https://')){
@@ -262,8 +280,8 @@ function render(posts){
 
   if(ABA !== 'calendario') html += `<div class="card" style="margin-bottom:24px;">
     <label>Assinatura padrão (aparece em todo post — edite aqui e vale pra tudo que vier depois)</label>
-    <textarea id="sig-field">${esc(signature)}</textarea>
-    <div class="row" style="margin-top:10px;justify-content:flex-end;">
+    <textarea id="sig-field"${MODO_AGENCIA ? ' disabled' : ''}>${esc(signature)}</textarea>
+    <div class="row sig-salvar" style="margin-top:10px;justify-content:flex-end;">
       <button class="btn btn-outline" onclick="saveSignature()">Salvar assinatura padrão</button>
     </div>
   </div>`;
@@ -316,6 +334,7 @@ function render(posts){
   html += blocoInstalar('rodape');
 
   appEl.innerHTML = html;
+  if(MODO_AGENCIA) appEl.querySelectorAll('.pending-post textarea, .pending-post input, .pending-post select').forEach(x => { x.disabled = true; });
   ligarGalerias();
   ligarMiniaturas();
   pending.forEach(p => atualizarTiktok(p.id));
@@ -523,6 +542,7 @@ function abrirCal(id){
     <p><span class="selo selo-${fi.chave}">${fi.selo}</span> <span class="tag tag-${p.status}">${statusLabel(p.status)}</span> <span class="muted">${dataHora(p.agendado_para)}</span></p>
     ${aba ? `<button class="btn btn-approve" data-ir>${aba === 'aprovar' ? 'Ver e aprovar' : 'Ver o pedido de ajuste'}</button>` : ''}
     ${galeria(p, fi)}
+    ${blocoCollab(p)}
     ${p.formato !== 'story' && p.legenda_atual ? `<div class="cal-legenda">${esc(p.legenda_atual)}</div>` : ''}`;
   dlg.addEventListener('close', () => dlg.remove());
   dlg.addEventListener('click', e => { if(e.target === dlg) dlg.close(); });
@@ -594,6 +614,7 @@ function postCard(p){
       <div class="muted" style="font-size:12px;margin-top:4px;">Só mudou o texto? Edite aqui em cima e clique em Aprovar — fica aprovado na hora, não precisa pedir nada.</div>
     </div>
     ${blocoCanais(p)}
+    ${blocoCollab(p)}
     <div class="tiktok-bloco">${blocoTiktok(p)}</div>
     ${conversa ? `<div class="field"><label>Conversa sobre este post</label>${conversa}</div>` : ''}
     <div class="field">
@@ -607,6 +628,18 @@ function postCard(p){
       <button class="btn btn-adjust" onclick="decide('${p.id}','ajuste_pedido',this)">${botaoPedido}</button>
     </div>
   </div>`;
+}
+
+// ---------- COLLAB NO INSTAGRAM (17/12/2026) ----------
+// Só mostra: quem escolhe as contas é a agência. Story não aceita collab.
+var COLLAB_POST = {};
+function blocoCollab(p){
+  const c = COLLAB_POST[p.id] || [];
+  if(!c.length || p.formato === 'story') return '';
+  const nomes = c.map(u => '@' + esc(u));
+  const lista = nomes.length > 1 ? nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1] : nomes[0];
+  return `<div class="field collab-cliente"><label>Collab no Instagram</label>
+    <div>🤝 Sai em collab com <b>${lista}</b>. O post aparece também no perfil ${c.length > 1 ? 'delas' : 'dela'} quando aceitarem o convite, com a mesma legenda.</div></div>`;
 }
 
 // ---------- ONDE VAI SAIR (27/11/2026, decisão D7) ----------
@@ -648,6 +681,7 @@ function blocoCanais(p){
 }
 
 async function mudarCanais(postId, cb){
+  if(soOlhando()) return;
   const card = document.querySelector(`.pending-post[data-id="${postId}"]`);
   const caixas = [...card.querySelectorAll('.canais-post input[type=checkbox][data-canal]')];
   const desligados = caixas.filter(x => !x.checked).map(x => x.dataset.canal);
@@ -838,6 +872,7 @@ function fecharConfirmacao(card){
 }
 
 async function decide(postId, decisao, btn, confirmado){
+  if(soOlhando()) return;
   const card = document.querySelector(`.pending-post[data-id="${postId}"]`);
   const post = FEED_POR_ID[postId] || {};
   const legenda = card.querySelector('.caption-field').value;
@@ -893,6 +928,7 @@ async function decide(postId, decisao, btn, confirmado){
 }
 
 async function saveSignature(){
+  if(soOlhando()) return;
   const val = document.getElementById('sig-field').value;
   const { error } = await postaAiClient.rpc('posta_ai_client_update_signature', { p_token: TOKEN, p_conteudo: val });
   if(error){ toast('Não consegui salvar, tenta de novo.'); return; }
@@ -979,6 +1015,7 @@ function passosInstalar(){
 }
 
 function blocoInstalar(lugar){
+  if(MODO_AGENCIA) return '';
   const I = INSTALAR;
   if(!I.celular || I.instalado) return '';
   const fechado = instalarFechado();

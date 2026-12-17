@@ -118,6 +118,26 @@ Legenda = corpo do post (`post_captions`, versionado) + **assinatura padrão** d
   (ex.: TikTok num carrossel: "aqui só vai reel"). **Decisão 01/12: TikTok só recebe reel, por enquanto.** O publicador do
   TikTok/YouTube **só manda vídeo** hoje; carrossel de fotos no TikTok (photo mode) é build à parte.
 
+## Visão da agência, arquivar cliente e collab no painel (17/12/2026, migration 17)
+
+- **Painel em 4 abas:** *Visão geral* (rascunho, em aprovação, ajuste pedido, aprovado falta agendar,
+  agendado, falhou, de todos os clientes, com Agendar/Enviar direto da lista), *Calendário* (todos os
+  clientes, uma cor por cliente, dia no fuso da marca), *Por cliente* (a tela de antes) e *Clientes*.
+- **Ver como o cliente:** abre `cliente.html?t=<token>&agencia=1`. Só olha: aprovar, pedir ajuste,
+  mudar redes e assinatura ficam travados (a decisão fica gravada como do cliente) e o token **não**
+  é gravado no aparelho. É trava de tela, não de segurança: quem tem o link pode aprovar.
+- **Relatório:** o botão usa a mesma `posta_ai_client_link_resultados` da lupa do cliente. Marca sem
+  dash aparece como "Sem relatório ligado".
+- **Arquivar ≠ excluir.** Arquivar (`brands.arquivada_em`) só esconde, é reversível, **não para a fila**
+  (post agendado continua saindo; a tela avisa) e o link do cliente continua abrindo.
+- **Collab:** o publicador (v24, migration 14) já mandava; faltava a tela. Agora: campo no novo
+  conteúdo, no detalhe do post e "Collab padrão" em Editar marca. Lista final = padrão + post, sem
+  repetir, até 3, nunca em story. Postando à mão, o detalhe mostra o caminho no app e copia as @.
+  A legenda não muda. O cliente vê "Sai em collab com…" no link dele.
+- Sem a migration 17 a tela abre normal: arquivar e collab avisam que falta a migration.
+- Testes: `supabase/verificacao/17_arquivar_collab_teste.sql` (banco de teste) e
+  `painel_agencia.smoke.mjs` (jsdom, 30 checagens).
+
 ## Identidade da Lotta (26/11/2026)
 
 - **Ícones:** `assets/lotta.svg` (o mesmo do site agencialotta.com.br: "L" branco, ponto
