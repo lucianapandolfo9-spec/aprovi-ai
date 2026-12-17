@@ -108,9 +108,40 @@ for (const [nome, mt, assets] of [
     log = [];
     const b = await publicarNoInstagram("IG1", "tok", "legenda", mt, [...assets], O);
     assert.deepEqual(log, logV20);
-    assert.deepEqual(b, a);
+    assert.deepEqual({ creationId: b.creationId, igMediaId: b.igMediaId }, a);
+    assert.equal(b.avisoCollab, null);
   });
 }
+
+// v24: collab
+const COL = ["maripluri", "fmcaioba"];
+for (const [mt, assets] of [["REELS", [VID(0)]], ["IMAGE", [IMG(0)]], ["CAROUSEL", [IMG(0), IMG(1)]]] as const) {
+  test(`collab ${mt}: vai só no container principal`, async () => {
+    respostas = metaFeliz;
+    log = [];
+    const r = await publicarNoInstagram("IG1", "tok", "x", mt, [...assets], O, COL);
+    const media = log.filter((c) => c.u.endsWith("/media"));
+    assert.equal(media.at(-1)!.p.collaborators, JSON.stringify(COL));
+    assert.ok(media.slice(0, -1).every((c) => !("collaborators" in c.p)));
+    assert.equal(r.avisoCollab, null);
+  });
+}
+
+test("collab: story nunca manda collaborators", async () => {
+  respostas = metaFeliz;
+  log = [];
+  await publicarNoInstagram("IG1", "tok", "x", "STORIES", [IMG(0)], O, COL);
+  assert.ok(log.every((c) => !("collaborators" in c.p)));
+});
+
+test("collab recusado: publica sem collab e devolve aviso", async () => {
+  respostas = (c) => (c.u.endsWith("/media") && c.p.collaborators ? { error: { message: "user private" }, _status: 400 } : metaFeliz(c));
+  log = [];
+  const r = await publicarNoInstagram("IG1", "tok", "x", "REELS", [VID(0)], O, COL);
+  assert.equal(r.igMediaId, "MEDIA1");
+  assert.match(r.avisoCollab!, /collab recusado/);
+  assert.ok(!("collaborators" in log.filter((c) => c.u.endsWith("/media")).at(-1)!.p));
+});
 
 test("instagram: erro da Meta continua virando exceção (v20 == v21)", async () => {
   const v20 = await carregarV20();
