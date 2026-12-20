@@ -368,3 +368,18 @@ video{width:100%;border-radius:10px;background:#000;display:block;}
 .aviso-agencia{max-width:760px;margin:12px auto 0;padding:10px 14px;border-radius:12px;background:rgba(255,214,0,.1);border:1px solid rgba(255,214,0,.5);font-size:13.5px;line-height:1.45;}
 .modo-agencia .pending-post .actions,.modo-agencia .pending-post .confirmar,.modo-agencia .sig-salvar{display:none!important;}
 .collab-cliente div{font-size:14px;line-height:1.45;}
+
+/* ---------- relatório de cada cliente dentro do painel (20/12/2026) ---------- */
+@media (max-width:640px){
+  /* 5 abas no painel: 3 em cima, 2 embaixo */
+  .abas-painel .aba{flex:1 1 calc(33.333% - 6px);}
+}
+.rel-tela{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;background:var(--fundo);}
+.rel-topo{display:flex;align-items:center;gap:10px;
+  padding:calc(10px + env(safe-area-inset-top)) 12px 10px;border-bottom:1px solid var(--card-borda);background:var(--fundo);}
+.rel-topo .btn{min-height:44px;padding:8px 14px;flex:0 0 auto;}
+.rel-nome{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.rel-corpo{position:relative;flex:1;min-height:0;}
+.rel-corpo iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff;}
+.rel-carregando{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--fundo);}
+body.rel-aberto{overflow:hidden;}

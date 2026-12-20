@@ -138,6 +138,18 @@ Legenda = corpo do post (`post_captions`, versionado) + **assinatura padrão** d
 - Testes: `supabase/verificacao/17_arquivar_collab_teste.sql` (banco de teste) e
   `painel_agencia.smoke.mjs` (jsdom, 30 checagens).
 
+## Relatório de cada cliente dentro do painel (20/12/2026)
+
+- **Aba Relatórios** no painel: lista os clientes com dash ligada ("Ver relatório") e, embaixo, os que
+  ainda não têm. O relatório abre **dentro do painel**, em tela cheia, com "‹ Voltar" (o voltar do
+  celular também fecha). O "↗" abre em outra aba, se o relatório não carregar dentro.
+- É **o mesmo link que o cliente abre** na lupa dele (`posta_ai_client_link_resultados`, migration 13).
+  Nada novo no banco, sem migration.
+- O botão "📊 Relatório" da Visão geral, da aba Clientes e da aba Por cliente também abre dentro do painel.
+- Cliente sem relatório: falta a linha em `dash.paineis` + o segredo `dash_link_<painel_id>` no cofre
+  (passo a passo no README do repo `dash-resultados`).
+- Teste: `painel_agencia.smoke.mjs` (aba Relatórios, abrir e fechar, cliente sem dash).
+
 ## Identidade da Lotta (26/11/2026)
 
 - **Ícones:** `assets/lotta.svg` (o mesmo do site agencialotta.com.br: "L" branco, ponto
