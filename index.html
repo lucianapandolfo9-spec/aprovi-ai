@@ -175,6 +175,7 @@ function selectBrand(id){
 
 function renderBrandPanel(){
   const b = currentBrand;
+  setTimeout(() => preencherRelatorioMarca(b), 0);
   const link = linkCliente(b);
   document.getElementById('brand-panel').innerHTML = `
     <div class="card" style="margin-bottom:20px;">
@@ -189,6 +190,7 @@ function renderBrandPanel(){
         </div>
         <div class="row" style="gap:8px;flex-wrap:wrap;">
           <a class="btn btn-outline" style="padding:6px 10px;" href="${esc(link)}&agencia=1" target="_blank" rel="noopener">👀 Ver como o cliente</a>
+          <span id="rel-marca" data-brand="${b.id}"></span>
           <button class="btn btn-outline" style="padding:6px 10px;" onclick="openEditBrand()">Editar marca</button>
           ${ativa(b)
             ? `<button class="btn btn-outline" style="padding:6px 10px;" onclick="confirmarArquivar('${b.id}')">Arquivar</button>`
@@ -794,7 +796,7 @@ async function doSchedule(id){
 // Pedido da Luciana: no celular, ver de todos os clientes o que está em rascunho,
 // em aprovação e aprovado (indo pra agendar), o calendário de todos juntos, os
 // relatórios, a tela igual à do cliente, e arquivar ou excluir cliente com facilidade.
-// Abas: Visão geral · Calendário · Por cliente (a tela de antes) · Clientes.
+// Abas: Visão geral · Calendário · Por cliente (a tela de antes) · Relatórios · Clientes.
 // Lê com as mesmas RPCs de antes, uma chamada por marca (são poucas marcas).
 // =====================================================================
 var VISAO = 'geral';
@@ -868,7 +870,7 @@ function fmtArrobas(lista){ return (lista || []).map(u => '@' + esc(u)).join(', 
 function desenharAbasVisao(){
   const aba = (id, rotulo) => `<button class="aba${VISAO === id ? ' ativa' : ''}" role="tab" aria-selected="${VISAO === id}" onclick="trocarVisao('${id}')">${rotulo}</button>`;
   document.getElementById('visoes').innerHTML =
-    aba('geral', 'Visão geral') + aba('calendario', 'Calendário') + aba('cliente', 'Por cliente') + aba('clientes', 'Clientes');
+    aba('geral', 'Visão geral') + aba('calendario', 'Calendário') + aba('cliente', 'Por cliente') + aba('relatorios', 'Relatórios') + aba('clientes', 'Clientes');
 }
 function trocarVisao(v){ VISAO = v; desenharVisao(); window.scrollTo(0, 0); }
 
@@ -879,9 +881,10 @@ async function desenharVisao(){
   if(VISAO === 'cliente'){ montarPorCliente(el); return; }
   if(!TUDO_CARREGADO) el.innerHTML = `<div class="empty"><div class="spinner" style="margin:0 auto;"></div></div>`;
   await carregarTudo();
-  if(VISAO !== 'geral' && VISAO !== 'calendario' && VISAO !== 'clientes') return;
+  if(!['geral', 'calendario', 'relatorios', 'clientes'].includes(VISAO)) return;
   const aviso = ERROS_MARCAS.length ? `<div class="card aviso-erro">Não consegui ler: ${ERROS_MARCAS.map(esc).join(', ')}. Puxe a tela pra baixo pra tentar de novo.</div>` : '';
-  el.innerHTML = aviso + (VISAO === 'geral' ? visaoGeral() : VISAO === 'calendario' ? calendarioAgencia() : visaoClientes());
+  el.innerHTML = aviso + (VISAO === 'geral' ? visaoGeral() : VISAO === 'calendario' ? calendarioAgencia()
+    : VISAO === 'relatorios' ? visaoRelatorios() : visaoClientes());
   ligarMiniaturasAg(el);
 }
 
@@ -972,9 +975,11 @@ function itemAgencia(p){
   </div>`;
 }
 
+// O relatório abre DENTRO do painel (20/12/2026): antes abria em outra aba, e no app
+// instalado no celular isso jogava pra fora do app.
 function botaoRelatorio(b){
   return LINKS_REL[b.id]
-    ? `<a class="btn btn-outline" href="${esc(LINKS_REL[b.id])}" target="_blank" rel="noopener noreferrer">📊 Relatório</a>`
+    ? `<button class="btn btn-outline" onclick="abrirRelatorio('${b.id}')">📊 Relatório</button>`
     : `<span class="muted sem-rel">📊 Sem relatório ligado</span>`;
 }
 
@@ -1056,6 +1061,83 @@ function ligarMiniaturasAg(el){
   }), { rootMargin:'300px' });
   vs.forEach(v => obs.observe(v));
 }
+
+// ---------- Relatórios: a dash de cada cliente dentro do painel (20/12/2026) ----------
+// Pedido da Luciana: ver o relatório de qualquer cliente fácil, sem sair do painel.
+// É o MESMO link que o cliente abre na lupa do link dele (posta_ai_client_link_resultados,
+// migration 13), então ela vê exatamente o que o cliente vê. Nada novo no banco.
+function visaoRelatorios(){
+  const ativas = brands.filter(ativa);
+  if(!ativas.length) return `<div class="empty">Nenhum cliente ativo.</div>`;
+  const com = ativas.filter(b => LINKS_REL[b.id]);
+  const sem = ativas.filter(b => !LINKS_REL[b.id]);
+  const cartao = b => `<div class="ag-cliente rel-cliente">
+    <div class="row-between" style="gap:8px;">${chipMarca(b.id)}<span class="muted">@${esc(b.handle || '—')}</span></div>
+    <div class="ag-acoes">
+      <button class="btn btn-primary" onclick="abrirRelatorio('${b.id}')">📊 Ver relatório</button>
+    </div>
+  </div>`;
+  return `<p class="muted" style="margin-top:0;">É o mesmo relatório que o cliente abre pela lupa do link dele. Toque no cliente e ele abre aqui dentro.</p>
+    ${com.length ? `<div class="ag-lista">${com.map(cartao).join('')}</div>`
+                 : `<div class="empty" style="padding:28px 16px;">Nenhum cliente tem relatório ligado ainda.</div>`}
+    ${sem.length ? `<h3 class="secao-titulo" style="margin-top:28px;">Sem relatório ligado</h3>
+      <p class="muted" style="margin-top:0;">${sem.map(b => esc(b.nome)).join(' · ')}</p>` : ''}`;
+}
+
+// Cartão da marca na aba "Por cliente": busca o link só desta marca.
+async function preencherRelatorioMarca(b){
+  if(!b) return;
+  if(!(b.id in LINKS_REL)){
+    const { data } = await postaAiClient.rpc('posta_ai_client_link_resultados', { p_token: b.secret_token });
+    if(typeof data === 'string' && data.startsWith('https://')) LINKS_REL[b.id] = data;
+  }
+  const slot = document.getElementById('rel-marca');
+  if(!slot || slot.dataset.brand !== b.id) return;
+  slot.innerHTML = LINKS_REL[b.id]
+    ? `<button class="btn btn-outline" style="padding:6px 10px;" onclick="abrirRelatorio('${b.id}')">📊 Relatório</button>`
+    : '';
+}
+
+function relRoot(){
+  let r = document.getElementById('rel-root');
+  if(!r){ r = document.createElement('div'); r.id = 'rel-root'; document.body.appendChild(r); }
+  return r;
+}
+
+// Tela cheia por cima do painel. O "voltar" do celular fecha o relatório (não sai do app).
+function abrirRelatorio(id){
+  const b = marcaDe(id);
+  const link = LINKS_REL[id];
+  if(!b || !link || !link.startsWith('https://')){ toast('Esse cliente não tem relatório ligado.'); return; }
+  relRoot().innerHTML = `
+  <div class="rel-tela" role="dialog" aria-modal="true" aria-label="Relatório de ${esc(b.nome)}">
+    <div class="rel-topo">
+      <button class="btn btn-outline" onclick="fecharRelatorio()" aria-label="Voltar pro painel">‹ Voltar</button>
+      <span class="rel-nome">${chipMarca(b.id)}</span>
+      <a class="btn btn-outline" href="${esc(link)}" target="_blank" rel="noopener noreferrer" title="Abrir em outra aba">↗</a>
+    </div>
+    <div class="rel-corpo">
+      <div class="rel-carregando"><div class="spinner" style="margin:0 auto;"></div><p class="muted">Abrindo o relatório de ${esc(b.nome)}…</p></div>
+      <iframe src="${esc(link)}" title="Relatório de ${esc(b.nome)}" referrerpolicy="no-referrer"
+        sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+        onload="this.previousElementSibling && this.previousElementSibling.remove()"></iframe>
+    </div>
+  </div>`;
+  document.body.classList.add('rel-aberto');
+  if(!(history.state && history.state.relatorio)) history.pushState({ relatorio: id }, '');
+}
+function fecharRelatorio(doVoltar){
+  const r = document.getElementById('rel-root');
+  if(r) r.innerHTML = '';
+  document.body.classList.remove('rel-aberto');
+  if(!doVoltar && history.state && history.state.relatorio) history.back();
+}
+window.addEventListener('popstate', () => {
+  if(document.querySelector('#rel-root .rel-tela')) fecharRelatorio(true);
+});
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape' && document.querySelector('#rel-root .rel-tela')) fecharRelatorio();
+});
 
 // ---------- Clientes: ver como o cliente, relatório, arquivar, excluir ----------
 function visaoClientes(){
