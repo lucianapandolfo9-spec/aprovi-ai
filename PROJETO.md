@@ -167,6 +167,8 @@ Legenda = corpo do post (`post_captions`, versionado) + **assinatura padrão** d
 - **Prévia de link (WhatsApp):** `assets/og-lotta.jpg` (1200x630) com metas `og:*`, **sem
   `og:url`** (pra o token não ir pra prévia). O WhatsApp guarda a prévia por link: link já
   enviado antes ganha prévia nova com `&v=2` no fim.
+- O GitHub Pages manda o navegador guardar cada arquivo por 10 min: HTML novo com `style.css` velho quebra a tela
+  nesse intervalo. Mudou o CSS, suba o `?v=` do `style.css` no `index.html` e no `cliente.html`.
 - iPhone com o app já instalado só troca o ícone **reinstalando**.
 - Android com o app já instalado: o Chrome (144+) só oferece o ícone novo se o **endereço do ícone mudar** no
   manifest, por isso o `?v=` nos dois manifests. Trocou a arte do ícone, troque o `?v=`. A pessoa ainda confirma.
