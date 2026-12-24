@@ -2,7 +2,7 @@
 // Teste de fumaça: abre index.html e cliente.html no jsdom com um Supabase falso,
 // passa por todas as abas e confere que nada quebra.
 import { JSDOM } from 'jsdom';  // npm i jsdom (só pra rodar este teste)
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 const repo = process.argv[2] || new URL('../..', import.meta.url).pathname;
 const hoje = new Date();
 const em = d => new Date(hoje.getTime() + d * 864e5).toISOString();
@@ -57,6 +57,8 @@ const ok = (c, msg) => { if(!c){ console.error('FALHA:', msg); process.exitCode 
 const { w, erros } = await abrir('index.html', 'https://luhpanda.online/index.html');
 const d = w.document;
 ok(d.querySelectorAll('#visoes .aba').length === 5, '5 abas no painel');
+const temLogo = doc => { const i = doc.querySelector('.topbar .brandmark img'); return !!i && i.alt === 'Lotta' && existsSync(`${repo}/${i.getAttribute('src')}`) && /aprovi\.ai/.test(doc.querySelector('.topbar .brandmark').textContent); };
+ok(temLogo(d), 'painel com a logo da Lotta no topo');
 const txt = () => d.getElementById('visao').textContent;
 ok(/Em aprovação/.test(txt()) && /Aprovado, falta agendar/.test(txt()), 'visão geral mostra os grupos');
 ok(/Falhou/.test(txt()), 'mostra Falhou quando tem falha');
@@ -107,6 +109,7 @@ const c = await abrir('cliente.html', 'https://luhpanda.online/cliente.html?t=to
 await espera();
 const cd = c.w.document;
 ok(cd.querySelector('.aviso-agencia'), 'cliente em modo agência mostra o aviso');
+ok(temLogo(cd), 'tela do cliente com a logo da Lotta no topo');
 ok(cd.body.classList.contains('modo-agencia'), 'classe modo-agencia');
 ok(cd.getElementById('sig-field').disabled, 'assinatura travada');
 ok([...cd.querySelectorAll('.pending-post textarea')].every(t => t.disabled), 'campos do post travados');

@@ -11,7 +11,8 @@
   login, e o sistema **publica sozinho** no Instagram na hora marcada.
 - **De quem:** ferramenta interna da **Lotta** (empresa da Luciana) e da Luh Panda.
   Não é vendida como produto: prioriza o que tira trabalho manual, não o que deixaria vendável.
-- **Identidade:** **Lotta** desde 26/11/2026 (ícone, cores, fonte). O nome continua aprovi.ai.
+- **Identidade:** **Lotta** desde 26/11/2026 (ícone, cores, fonte). Desde 24/12/2026 o produto aparece como
+  **Lotta aprovi.ai**, sempre com a logo oficial da Lotta (pedido da Luciana: "é um produto da Lotta").
 - **No ar:** https://luhpanda.online (GitHub Pages; o que entra no `main` vai pro ar em ~1 min,
   com cache de 10 min).
   - `index.html`: painel da Luciana (login por código no e-mail, marcas, kanban, upload, agendar)
@@ -91,7 +92,7 @@ Legenda = corpo do post (`post_captions`, versionado) + **assinatura padrão** d
 
 - Dois apps separados: `manifest.webmanifest` (painel, id `aprovi-painel`) e
   `manifest-cliente.webmanifest` (cliente, id `aprovi-cliente`).
-- `sw.js` (hoje **v4**): só cacheia arquivo estático próprio, **network-first**; Supabase,
+- `sw.js` (hoje **v7**): só cacheia arquivo estático próprio, **network-first**; Supabase,
   Storage e vídeo (`.mp4`, `Range`) passam direto. Cache **sem query string**, pra o token
   nunca ser gravado. **Subir a `VERSION` quando trocar ícone ou shell.**
 - **Token no app instalado:** Android instala pelo manifest e reusa o token do `localStorage`.
@@ -152,9 +153,14 @@ Legenda = corpo do post (`post_captions`, versionado) + **assinatura padrão** d
 
 ## Identidade da Lotta (26/11/2026)
 
-- **Ícones:** `assets/lotta.svg` (o mesmo do site agencialotta.com.br: "L" branco, ponto
-  amarelo, roxo `#680076`), `lotta-square.svg` (iPhone) e `lotta-maskable.svg` (Android,
-  conteúdo a 70%). PNGs e `favicon.ico` gerados pelo Chrome headless (o `magick` estraga SVG).
+- **Logo (24/12/2026):** só os arquivos oficiais, `assets/logo-lotta-branca.png` (fundo escuro) e
+  `assets/logo-lotta-escura.png` (fundo claro). **Nunca redesenhar nem digitar "Lotta" numa fonte no lugar
+  da logo.** No topo das telas: logo + `aprovi.ai` (`.brandmark`).
+- **Ícones:** logo oficial branca sobre o roxo `#680076`, com `aprovi.ai` embaixo (Montserrat 700); nas abas
+  do navegador (`favicon*`), só a logo. O "L." desenhado (`lotta*.svg`) saiu de uso.
+- **Nome nos textos legais e na conexão de contas continua só "aprovi.ai"** (`termos.html`,
+  `privacidade.html`, `conectar.html`): é o nome cadastrado no app do TikTok, que pede nome do app igual
+  ao do site. Só mudar junto com uma revisão do app lá.
 - **Cores:** tokens do design system do site (`--lt-*`) no `:root` do `style.css`. Roxo
   `#68006f` / `#7a00d6`, **amarelo `#ffd600` como destaque**, fundo `#0b0215`, superfície
   `#1a0731`, borda `#3d1a6b`. Fonte **Montserrat**.

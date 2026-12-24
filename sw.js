@@ -14,7 +14,7 @@
  * `?t=<secret_token>` do cliente.html nunca é persistido no Cache Storage.
  */
 
-const VERSION = 'v6';
+const VERSION = 'v7';
 const SHELL_CACHE = 'aprovi-shell-' + VERSION;
 
 const SHELL = [
@@ -25,9 +25,9 @@ const SHELL = [
   './config.js',
   './manifest.webmanifest',
   './manifest-cliente.webmanifest',
-  './assets/favicon.svg',
+  './assets/favicon-64.png',
   './assets/favicon-32.png',
-  './assets/lotta.svg',
+  './assets/logo-lotta-branca.png',
   './assets/icon-192.png',
   './assets/icon-512.png',
   './assets/apple-touch-icon.png'

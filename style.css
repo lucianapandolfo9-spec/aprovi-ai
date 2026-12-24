@@ -48,7 +48,16 @@ a.btn{text-decoration:none;}
           16px calc(20px + env(safe-area-inset-left));
 }
 .brandmark{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.2px;}
-.brandmark .dot{width:10px;height:10px;border-radius:50%;background:var(--amarelo);}
+/* Logo oficial da Lotta (assets/logo-lotta-branca.png): nunca redesenhar nem digitar o nome no lugar dela. */
+.brandmark-lotta{display:block;height:26px;width:auto;flex:0 0 auto;}
+/* celular: quem encolhe é o e-mail, nunca a logo nem o botão Sair */
+.topbar{gap:12px;}
+.brandmark{flex:0 0 auto;}
+.topbar .conta{min-width:0;flex-wrap:nowrap;}
+.topbar .conta .muted{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.topbar .conta .btn{flex:0 0 auto;}
+@media (max-width:374px){.topbar .conta .muted{display:none;}}
+.brandmark-nome{border-left:1px solid var(--card-borda);padding-left:10px;line-height:26px;white-space:nowrap;}
 .brandmark .acento{color:var(--amarelo);}
 .btn{
   appearance:none;border:none;border-radius:10px;padding:10px 18px;
