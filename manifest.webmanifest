@@ -1,8 +1,8 @@
 {
   "id": "aprovi-painel",
-  "name": "aprovi.ai — painel",
-  "short_name": "aprovi painel",
-  "description": "Painel interno do aprovi.ai: marcas, conteúdos, aprovações e agendamento.",
+  "name": "Lotta aprovi.ai — painel",
+  "short_name": "Lotta aprovi",
+  "description": "Painel interno do Lotta aprovi.ai: marcas, conteúdos, aprovações e agendamento.",
   "lang": "pt-BR",
   "dir": "ltr",
   "start_url": "./index.html",

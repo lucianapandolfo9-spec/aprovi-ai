@@ -6,7 +6,7 @@
      cujo trabalho é justamente olhar imagem de perto. viewport-fit=cover é o
      que habilita env(safe-area-inset-*) no iPhone instalado como app. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>aprovi.ai — aprovação de conteúdo</title>
+<title>Lotta aprovi.ai — aprovação de conteúdo</title>
 <meta name="description" content="Aprove ou peça ajuste nos conteúdos antes de irem pro ar.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -40,9 +40,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="aprovi">
+<meta name="apple-mobile-web-app-title" content="Lotta aprovi">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/favicon-64.png" sizes="64x64" type="image/png">
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32">
 
@@ -51,7 +51,7 @@
 <body>
 
 <div class="topbar">
-  <div class="brandmark"><span class="dot"></span> aprovi<span class="acento">.ai</span></div>
+  <div class="brandmark"><img class="brandmark-lotta" src="assets/logo-lotta-branca.png" alt="Lotta" width="928" height="322"><span class="brandmark-nome">aprovi<span class="acento">.ai</span></span></div>
   <div class="muted" id="brand-label"></div>
   <details class="busca">
     <summary class="btn btn-outline" aria-label="Procurar" title="Procurar">
@@ -975,7 +975,7 @@ window.addEventListener('appinstalled', () => {
   INSTALAR.promptNativo = null;
   INSTALAR.instalado = true;
   rerenderInstalar();
-  toast('Instalado! Agora é só abrir pelo ícone do aprovi na sua tela.');
+  toast('Instalado! Agora é só abrir pelo ícone da Lotta na sua tela.');
 });
 // Vídeo só aparece se o arquivo existir (HEAD não passa pelo service worker).
 if(INSTALAR.celular && !INSTALAR.instalado){
@@ -990,27 +990,27 @@ function passosInstalar(){
     return [
       'Toque no botão <b>Compartilhar</b> <span class="ico">⬆︎</span> ao lado do endereço, lá em cima.',
       'Toque em <b>Adicionar à Tela de Início</b>. Se não aparecer, toque em <b>Mais</b> e procure na lista.',
-      'Toque em <b>Adicionar</b>. Pronto, o ícone do aprovi aparece na sua tela.'
+      'Toque em <b>Adicionar</b>. Pronto, o ícone da Lotta aparece na sua tela.'
     ];
   }
   if(I.ios){
     return [
       'Na barra do Safari, toque em <b>Compartilhar</b> <span class="ico">⬆︎</span>. Se ele não aparecer, toque antes nos <b>três pontinhos ⋯</b>.',
       'Role a lista e toque em <b>Adicionar à Tela de Início</b>.',
-      'Deixe ligado <b>Abrir como App Web</b>, se aparecer, e toque em <b>Adicionar</b>. Pronto, o ícone do aprovi aparece na sua tela.'
+      'Deixe ligado <b>Abrir como App Web</b>, se aparecer, e toque em <b>Adicionar</b>. Pronto, o ícone da Lotta aparece na sua tela.'
     ];
   }
   if(I.samsung){
     return [
       'Toque no menu <b>☰</b> no canto de baixo.',
       'Toque em <b>Adicionar página a</b> e depois em <b>Tela inicial</b>.',
-      'Confirme em <b>Adicionar</b>. Pronto, o ícone do aprovi aparece na sua tela.'
+      'Confirme em <b>Adicionar</b>. Pronto, o ícone da Lotta aparece na sua tela.'
     ];
   }
   return [
     'Toque nos <b>três pontinhos ⋮</b> no canto de cima do Chrome.',
     'Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.',
-    'Confirme em <b>Instalar</b>. Pronto, o ícone do aprovi aparece na sua tela.'
+    'Confirme em <b>Instalar</b>. Pronto, o ícone da Lotta aparece na sua tela.'
   ];
 }
 
@@ -1022,7 +1022,7 @@ function blocoInstalar(lugar){
 
   if(lugar === 'rodape'){
     return fechado
-      ? `<div class="instalar-link"><button type="button" onclick="abrirInstalar()">📱 Instalar o aprovi.ai no celular</button></div>`
+      ? `<div class="instalar-link"><button type="button" onclick="abrirInstalar()">📱 Instalar o Lotta aprovi.ai no celular</button></div>`
       : '';
   }
   if(fechado) return '';
@@ -1048,7 +1048,7 @@ function blocoInstalar(lugar){
     <div class="instalar-topo">
       <img src="assets/apple-touch-icon.png" alt="" width="44" height="44">
       <div>
-        <h4>Tenha o aprovi.ai no seu celular</h4>
+        <h4>Tenha o Lotta aprovi.ai no seu celular</h4>
         <p class="muted">Vira um app na sua tela: abre num toque, já nos seus conteúdos, sem caçar o link no WhatsApp.</p>
       </div>
     </div>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>aprovi.ai — painel</title>
+<title>Lotta aprovi.ai — painel</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap">
@@ -17,9 +17,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="aprovi painel">
+<meta name="apple-mobile-web-app-title" content="Lotta aprovi">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/favicon-64.png" sizes="64x64" type="image/png">
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32">
 
@@ -64,7 +64,7 @@ async function init(){
 
 function renderLogin(){
   root.innerHTML = `
-  <div class="topbar"><div class="brandmark"><span class="dot"></span> aprovi<span class="acento">.ai</span></div></div>
+  <div class="topbar"><div class="brandmark"><img class="brandmark-lotta" src="assets/logo-lotta-branca.png" alt="Lotta" width="928" height="322"><span class="brandmark-nome">aprovi<span class="acento">.ai</span></span></div></div>
   <div class="login-box card">
     <h2 style="margin-top:0;">Entrar</h2>
     <p class="muted">Enviamos um código e um link pro seu e-mail. No app instalado, use o código.</p>
@@ -114,8 +114,8 @@ async function render(){
 
   root.innerHTML = `
   <div class="topbar">
-    <div class="brandmark"><span class="dot"></span> aprovi<span class="acento">.ai</span></div>
-    <div class="row">
+    <div class="brandmark"><img class="brandmark-lotta" src="assets/logo-lotta-branca.png" alt="Lotta" width="928" height="322"><span class="brandmark-nome">aprovi<span class="acento">.ai</span></span></div>
+    <div class="row conta">
       <span class="muted">${esc(session.user.email)}</span>
       <button class="btn btn-outline" onclick="logout()">Sair</button>
     </div>
