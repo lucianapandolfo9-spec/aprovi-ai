@@ -14,7 +14,7 @@
  * `?t=<secret_token>` do cliente.html nunca é persistido no Cache Storage.
  */
 
-const VERSION = 'v7';
+const VERSION = 'v8';
 const SHELL_CACHE = 'aprovi-shell-' + VERSION;
 
 const SHELL = [
