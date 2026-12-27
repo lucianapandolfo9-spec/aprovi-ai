@@ -1,5 +1,10 @@
 // aprovi.ai — publicação automática (Instagram + Página do Facebook + TikTok + YouTube).
 //
+// v26 (27/12/2026): Graph API da Meta v21.0 → v25.0 (a v21.0 vence em 21/01/2027). Só o endereço muda.
+//
+// v25 (09/12/2026): selo "Informações de IA" no Instagram (is_ai_generated). Liga por marca
+// (brands.selo_ia_padrao) ou por post (posts.feito_com_ia, vence a marca). rpc_feito_com_ia, migration 15.
+//
 // v24 (02/12/2026): collab no Instagram (feed, reel, carrossel). Lista vem de
 // rpc_colaboradores_post (migration 14). Se a Meta recusar, publica sem collab.
 //
@@ -35,8 +40,9 @@
 // 📌 Erro de RPC NÃO vira HTTP != 200: entra em `resultados` e a resposta
 // continua 200. Pra saber se publicou, olhe posta_ai.publish_jobs.
 //
-// META_GRAPH_BASE: só pra teste local (aponta pra um mock da Graph API).
-// Em produção NÃO existe e vale https://graph.facebook.com/v21.0.
+// META_GRAPH_BASE: teste local (aponta pra um mock da Graph API) ou volta de emergência
+// de versão, sem novo deploy (ex.: https://graph.facebook.com/v24.0). No dia a dia NÃO
+// existe em produção e vale o GRAPH_PADRAO de ./meta.ts (v25.0).
 
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import {
@@ -204,8 +210,10 @@ Deno.serve(async (_req) => {
           ? { data: [] }
           : await supabase.rpc("rpc_colaboradores_post", { p_post_id: post_id });
         if (colab.error) resultados.push({ post_id, aviso: `sem collab: ${colab.error.message}` });
+        const ia = await supabase.rpc("rpc_feito_com_ia", { p_post_id: post_id });
+        if (ia.error) throw new Error(`rpc_feito_com_ia: ${ia.error.message}`); // sem saber, não publica sem selo
         const r = await publicarNoInstagram(
-          conta_id, token, caption ?? "", media_type, assets, opcoes, colab.error ? [] : colab.data ?? [],
+          conta_id, token, caption ?? "", media_type, assets, opcoes, colab.error ? [] : colab.data ?? [], ia.data === true,
         );
         // shortcut: o aviso de collab recusado só fica na resposta da função (net._http_response); se virar rotina, gravar no job
         if (r.avisoCollab) resultados.push({ post_id, canal, aviso: r.avisoCollab });
