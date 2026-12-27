@@ -21,10 +21,15 @@
 //   System User (GET /{page}?fields=access_token). Sem o ativo "Página"
 //   atribuído ao System User na BM, essa troca falha — e o erro diz isso.
 //
-// 🔴 Graph API v21.0 expira em 21/01/2027 (changelog da Meta, conferido em
-// 06/10/2026). Subir a versão é tarefa própria, com teste — não de carona.
+// VERSÃO DA GRAPH API: v25.0, vence em 29/07/2028 (tabela de versões da Meta, cópia
+// de 27/10/2026). Trocada em 27/12/2026; a v21.0 vence em 21/01/2027.
+//   - v22 a v25: nenhuma mudança listada mexe nas chamadas deste arquivo (são de
+//     anúncios, métricas e endpoints antigos do Instagram que não usamos).
+//   - versão vencida: a Meta atende com a mais antiga ainda válida, sem avisar. Não para
+//     na hora, mas o comportamento pode mudar sem ninguém ter testado.
+// Subir a versão é tarefa própria, com teste — não de carona.
 
-export const GRAPH_PADRAO = "https://graph.facebook.com/v21.0";
+export const GRAPH_PADRAO = "https://graph.facebook.com/v25.0";
 const MAX_ITENS_CARROSSEL = 10; // limite da própria Meta
 
 export type Asset = { ordem: number; tipo: "video" | "imagem"; url: string };
@@ -113,10 +118,15 @@ export async function publicarNoInstagram(
   assets: Asset[],
   o: Opcoes = OPCOES_PADRAO,
   colaboradores: string[] = [],
+  feitoComIa = false,
 ) {
   if (assets.length === 0) {
     throw new Error("post sem asset anexado");
   }
+
+  // v25: selo "Informações de IA" (is_ai_generated, API desde 22/06/2026). Só vale na criação do
+  // container que é publicado; não dá para pôr depois. No carrossel vai no pai.
+  const selo: Record<string, string> = feitoComIa ? { is_ai_generated: "true" } : {};
 
   // Collab (até 3 @; a Meta não aceita em story). Se a Meta recusar o convite
   // (conta privada, @ errado), publica sem collab: o post do cliente não atrasa.
@@ -165,6 +175,7 @@ export async function publicarNoInstagram(
 
     // 2. container pai, que carrega a legenda
     creationId = await comCollab({
+      ...selo,
       media_type: "CAROUSEL",
       children: filhos.join(","),
       caption,
@@ -172,7 +183,7 @@ export async function publicarNoInstagram(
     await aguardarContainer(o, creationId, token, o.pollImagem);
   } else {
     const principal = assets[0];
-    const params: Record<string, string> = {};
+    const params: Record<string, string> = { ...selo };
 
     if (principal.tipo === "imagem") {
       params.image_url = principal.url;
