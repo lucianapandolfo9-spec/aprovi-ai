@@ -15,9 +15,9 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { publicarNoFacebook, publicarNoInstagram, type Opcoes } from "../functions/publicar-posts-agendados/meta.ts";
+import { GRAPH_PADRAO, OPCOES_PADRAO, publicarNoFacebook, publicarNoInstagram, type Opcoes } from "../functions/publicar-posts-agendados/meta.ts";
 
-const G = "https://graph.test/v21.0";
+const G = "https://graph.test/v25.0";
 const O: Opcoes = {
   graph: G,
   pollVideo: { intervalo: 1, timeout: 200 },
@@ -62,7 +62,7 @@ function metaFeliz(c: Chamada): unknown {
   if (c.u.endsWith("/feed")) return { id: "PAGE_FEED1" };
   if (c.u.endsWith("/video_reels") || c.u.endsWith("/video_stories")) {
     return c.p.upload_phase === "start"
-      ? { video_id: "VID1", upload_url: "https://rupload.test/video-upload/v21.0/VID1" }
+      ? { video_id: "VID1", upload_url: "https://rupload.test/video-upload/v25.0/VID1" }
       : { success: true, post_id: "VPOST1" };
   }
   if (c.u.startsWith("https://rupload.test")) return { success: true };
@@ -178,7 +178,7 @@ test("facebook STORIES vídeo: start → upload por file_url → finish", async 
   const r = await publicarNoFacebook("PAGE", "tok", "x", "STORIES", [VID(0)], O);
   assert.deepEqual(r, { objetoId: "VID1", postId: "VPOST1" });
   assert.equal(log[1].p.upload_phase, "start");
-  assert.equal(log[2].u, "https://rupload.test/video-upload/v21.0/VID1");
+  assert.equal(log[2].u, "https://rupload.test/video-upload/v25.0/VID1");
   assert.equal(log[2].h.file_url, "https://s.test/v0.mp4");
   assert.equal(log[2].h.Authorization, "<token>");
   assert.deepEqual(log[3].p, { video_id: "VID1", upload_phase: "finish", access_token: "<token>" });
@@ -242,3 +242,75 @@ test("facebook: erro no upload do vídeo vira exceção", async () => {
   respostas = (c) => (c.u.startsWith("https://rupload.test") ? { error: { message: "fetch falhou" }, _status: 400 } : metaFeliz(c));
   await assert.rejects(publicarNoFacebook("PAGE", "tok", "x", "STORIES", [VID(0)], O), /video_stories upload/);
 });
+
+// ---------------- v25: selo de IA ----------------
+for (const [mt, assets] of [["REELS", [VID(0)]], ["IMAGE", [IMG(0)]], ["STORIES", [IMG(0)]], ["CAROUSEL", [IMG(0), VID(1)]]] as const) {
+  test(`selo de IA ${mt}: vai só no container que é publicado, e só quando ligado`, async () => {
+    respostas = metaFeliz;
+    log = [];
+    await publicarNoInstagram("IG1", "tok", "x", mt, [...assets], O, [], true);
+    const media = log.filter((c) => c.u.endsWith("/media"));
+    assert.equal(media.at(-1)!.p.is_ai_generated, "true");
+    assert.ok(media.slice(0, -1).every((c) => !("is_ai_generated" in c.p)));
+    log = [];
+    await publicarNoInstagram("IG1", "tok", "x", mt, [...assets], O);
+    assert.ok(log.every((c) => !("is_ai_generated" in c.p)));
+  });
+}
+
+test("selo de IA continua quando a Meta recusa o collab", async () => {
+  respostas = (c) => (c.u.endsWith("/media") && c.p.collaborators ? { error: { message: "user private" }, _status: 400 } : metaFeliz(c));
+  log = [];
+  await publicarNoInstagram("IG1", "tok", "x", "REELS", [VID(0)], O, COL, true);
+  assert.equal(log.filter((c) => c.u.endsWith("/media")).at(-1)!.p.is_ai_generated, "true");
+});
+
+// ---------------- v26: versão da Graph API ----------------
+// Usa o endereço REAL de produção (GRAPH_PADRAO), com o fetch simulado: nada sai pra rede.
+const PROD: Opcoes = { ...O, graph: GRAPH_PADRAO };
+
+test("versão: o padrão de produção é a v25.0", () => {
+  assert.equal(GRAPH_PADRAO, "https://graph.facebook.com/v25.0");
+  assert.equal(OPCOES_PADRAO.graph, GRAPH_PADRAO);
+});
+
+// Parâmetros que a documentação da Meta lista (conferida em 27/12/2026) pra cada chamada.
+const DOCUMENTADOS: [RegExp, string[]][] = [
+  [/\/IG1\/media$/, ["image_url", "video_url", "media_type", "caption", "is_carousel_item", "children", "collaborators", "is_ai_generated"]],
+  [/\/IG1\/media_publish$/, ["creation_id"]],
+  [/\/PAGE\/photos$/, ["url", "message", "published"]],
+  [/\/PAGE\/feed$/, ["message", "attached_media[0]", "attached_media[1]"]],
+  [/\/PAGE\/photo_stories$/, ["photo_id"]],
+  [/\/PAGE\/video_stories$/, ["upload_phase", "video_id"]],
+  [/\/PAGE\/video_reels$/, ["upload_phase", "video_id", "video_state", "description"]],
+];
+
+for (const [mt, assets] of [
+  ["IMAGE", [IMG(0)]],
+  ["CAROUSEL", [IMG(0), IMG(1)]],
+  ["REELS", [VID(0)]],
+  ["STORIES", [IMG(0)]],
+  ["STORIES", [VID(0)]],
+] as const) {
+  test(`versão ${mt} ${assets[0].tipo}: IG e FB só chamam a v25.0, e trocar a versão não muda mais nada`, async () => {
+    respostas = metaFeliz;
+    const rodar = async (o: Opcoes) => {
+      log = [];
+      await publicarNoInstagram("IG1", "tok", "leg", mt, [...assets], o, mt === "STORIES" ? [] : COL, true);
+      await publicarNoFacebook("PAGE", "tok", "leg", mt, [...assets], o);
+      return log;
+    };
+    const nova = await rodar(PROD);
+    const graph = nova.filter((c) => !c.u.startsWith("https://rupload.test"));
+    assert.ok(graph.length > 0);
+    for (const c of graph) {
+      assert.ok(c.u.startsWith("https://graph.facebook.com/v25.0/"), c.u);
+      if (c.m !== "POST") continue;
+      const regra = DOCUMENTADOS.find(([re]) => re.test(c.u));
+      assert.ok(regra, `chamada fora da lista: ${c.u}`);
+      for (const k of Object.keys(c.p)) assert.ok(k === "access_token" || regra[1].includes(k), `${c.u}: ${k}`);
+    }
+    const antiga = await rodar({ ...O, graph: "https://graph.facebook.com/v21.0" });
+    assert.deepEqual(antiga.map((c) => ({ ...c, u: c.u.replace("/v21.0/", "/v25.0/") })), nova);
+  });
+}

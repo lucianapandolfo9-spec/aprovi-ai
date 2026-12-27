@@ -21,10 +21,15 @@
 //   System User (GET /{page}?fields=access_token). Sem o ativo "Página"
 //   atribuído ao System User na BM, essa troca falha — e o erro diz isso.
 //
-// 🔴 Graph API v21.0 expira em 21/01/2027 (changelog da Meta, conferido em
-// 06/10/2026). Subir a versão é tarefa própria, com teste — não de carona.
+// VERSÃO DA GRAPH API: v25.0, vence em 29/07/2028 (tabela de versões da Meta, cópia
+// de 27/10/2026). Trocada em 27/12/2026; a v21.0 vence em 21/01/2027.
+//   - v22 a v25: nenhuma mudança listada mexe nas chamadas deste arquivo (são de
+//     anúncios, métricas e endpoints antigos do Instagram que não usamos).
+//   - versão vencida: a Meta atende com a mais antiga ainda válida, sem avisar. Não para
+//     na hora, mas o comportamento pode mudar sem ninguém ter testado.
+// Subir a versão é tarefa própria, com teste — não de carona.
 
-export const GRAPH_PADRAO = "https://graph.facebook.com/v21.0";
+export const GRAPH_PADRAO = "https://graph.facebook.com/v25.0";
 const MAX_ITENS_CARROSSEL = 10; // limite da própria Meta
 
 export type Asset = { ordem: number; tipo: "video" | "imagem"; url: string };
