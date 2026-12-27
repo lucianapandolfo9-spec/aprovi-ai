@@ -92,7 +92,7 @@ Legenda = corpo do post (`post_captions`, versionado) + **assinatura padrão** d
 
 - Dois apps separados: `manifest.webmanifest` (painel, id `aprovi-painel`) e
   `manifest-cliente.webmanifest` (cliente, id `aprovi-cliente`).
-- `sw.js` (hoje **v8**): só cacheia arquivo estático próprio, **network-first**; Supabase,
+- `sw.js` (hoje **v9**): só cacheia arquivo estático próprio, **network-first**; Supabase,
   Storage e vídeo (`.mp4`, `Range`) passam direto. Cache **sem query string**, pra o token
   nunca ser gravado. **Subir a `VERSION` quando trocar ícone ou shell.**
 - **Token no app instalado:** Android instala pelo manifest e reusa o token do `localStorage`.
@@ -138,6 +138,24 @@ Legenda = corpo do post (`post_captions`, versionado) + **assinatura padrão** d
 - Sem a migration 17 a tela abre normal: arquivar e collab avisam que falta a migration.
 - Testes: `supabase/verificacao/17_arquivar_collab_teste.sql` (banco de teste) e
   `painel_agencia.smoke.mjs` (jsdom, 30 checagens).
+
+## Notificação pro cliente aprovar (27/12/2026, migration 19)
+
+- **O cliente liga no app dele** (cartão no topo, 1 toque + "Permitir"). Quando entra conteúdo em aprovação, o
+  celular dele recebe "3 conteúdos novos pra aprovar", e o toque abre a tela de aprovação.
+- **Um aviso por marca, não por post:** espera 5 min sem entrar nada novo (30 no máximo). **Só das 8h às 21h** no
+  fuso da marca: o que sobe de madrugada avisa às 8h. Decidiu ou saiu de aprovação = sai da fila.
+- **Pega todo caminho** (painel, robô do Drive, skill): é gatilho em `posta_ai.posts`, não na tela.
+- **Peças:** `avisos_aparelhos` e `avisos_fila` → cron `avisar-cliente-job` (5 min) → Edge Function `avisar-cliente`.
+- **iPhone (quase todos os clientes):** só no app da Tela de Início, iOS 16.4+. O app salvo sem manifest vale, porque a
+  página tem a meta `apple-mobile-web-app-capable`: **não tirar essa meta**. Se faltar o recurso, a tela manda atualizar
+  ou reinstalar. No iOS 18.4+ a mensagem é declarativa (`web_push: 8030`): o iPhone mostra e abre sozinho.
+- **O token nunca vai na notificação.** Vai `cliente.html?m=<id da marca>`, e o aparelho acha o token no `localStorage`.
+- **Chave (VAPID):** nasce na 1ª chamada da função e fica só no Vault (`aprovi_avisos_vapid`). Apagar ou trocar obriga
+  todo cliente a ligar de novo.
+- **Painel:** cada cliente mostra se ligou, em quantos aparelhos e o último aviso. Falhou 3 vezes = "avise à mão".
+- **Desligar tudo:** `select cron.unschedule('avisar-cliente-job');`
+- Testes: `19_aviso_aprovacao.test.cjs` (banco), `19_push.test.mjs` (cifra, exemplo da RFC 8291), `19_sw.test.mjs`.
 
 ## Relatório de cada cliente dentro do painel (20/12/2026)
 
@@ -200,4 +218,3 @@ Legenda = corpo do post (`post_captions`, versionado) + **assinatura padrão** d
 - Upload por marca via n8n: aguarda decisões D1 a D8.
 - Vídeo do tutorial para Android (se ela gravar).
 - O maior buraco de produto: **relatório pós-publicação** (alcance, salvamentos), hoje inexistente.
-- Notificação de conteúdo novo: não existe. O encaixe é um webhook em `post_events` → n8n + Evolution.

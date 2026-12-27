@@ -33,3 +33,8 @@ verify_jwt = true
 # true: o front (conectar.html e painel) manda a ANON key só pra passar o portão.
 # A autorização real é o state de uso único criado por admin (posta_ai_admin_iniciar_conexao).
 verify_jwt = true
+
+[functions.avisar-cliente]
+# true: o pg_cron chama com a ANON key, igual ao publicador. A função não recebe dado de
+# entrada: quem avisar e quando é decisão do banco (posta_ai.marcas_com_aviso).
+verify_jwt = true

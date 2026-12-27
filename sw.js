@@ -14,7 +14,7 @@
  * `?t=<secret_token>` do cliente.html nunca é persistido no Cache Storage.
  */
 
-const VERSION = 'v8';
+const VERSION = 'v9';
 const SHELL_CACHE = 'aprovi-shell-' + VERSION;
 
 const SHELL = [
@@ -100,5 +100,52 @@ self.addEventListener('fetch', (event) => {
       }
       throw erro;
     }
+  })());
+});
+
+/* ---------- NOTIFICAÇÃO (27/12/2026, migration 19) ----------
+ * A mensagem chega cifrada, traz só a contagem, o nome da marca e o endereço
+ * `cliente.html?m=<id da marca>`. NUNCA o token: quem tem o token é o aparelho
+ * (localStorage), e a tela acha o certo pelo id. Nada daqui vai pro cache.
+ *
+ * iPhone com iOS 18.4+ mostra e abre sozinho (push declarativo), sem passar por
+ * aqui. Este código atende Android, computador e iPhone mais antigo. Regra da
+ * Apple: todo push TEM que mostrar notificação, senão ela corta a permissão. */
+self.addEventListener('push', (event) => {
+  let n = {};
+  try { n = event.data.json().notification || {}; } catch (_) { /* mostra o texto padrão */ }
+  event.waitUntil(self.registration.showNotification(n.title || 'Conteúdo novo pra aprovar', {
+    body: n.body || 'Toque pra ver e aprovar.',
+    lang: 'pt-BR',
+    tag: n.tag || 'aprovar',
+    renotify: true,
+    icon: 'assets/icon-192.png',
+    badge: 'assets/notificacao-96.png',
+    data: { url: n.navigate || '' }
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    // só abre a tela do cliente, neste site
+    let alvo = new URL('cliente.html', self.registration.scope);
+    try {
+      const u = new URL(event.notification.data.url);
+      if (u.origin === alvo.origin && u.pathname === alvo.pathname) alvo = u;
+    } catch (_) {}
+    const abertas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const tela = abertas.find((c) => {
+      const u = new URL(c.url);
+      return u.pathname === alvo.pathname && u.searchParams.get('agencia') !== '1';
+    });
+    if (tela) {
+      try {
+        tela.postMessage({ tipo: 'aviso', marca: alvo.searchParams.get('m') });
+        await tela.focus();
+        return;
+      } catch (_) { /* o sistema não deixou trazer pra frente: abre de novo */ }
+    }
+    await self.clients.openWindow(alvo.href);
   })());
 });
