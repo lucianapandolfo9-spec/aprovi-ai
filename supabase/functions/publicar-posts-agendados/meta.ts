@@ -113,10 +113,15 @@ export async function publicarNoInstagram(
   assets: Asset[],
   o: Opcoes = OPCOES_PADRAO,
   colaboradores: string[] = [],
+  feitoComIa = false,
 ) {
   if (assets.length === 0) {
     throw new Error("post sem asset anexado");
   }
+
+  // v25: selo "Informações de IA" (is_ai_generated, API desde 22/06/2026). Só vale na criação do
+  // container que é publicado; não dá para pôr depois. No carrossel vai no pai.
+  const selo: Record<string, string> = feitoComIa ? { is_ai_generated: "true" } : {};
 
   // Collab (até 3 @; a Meta não aceita em story). Se a Meta recusar o convite
   // (conta privada, @ errado), publica sem collab: o post do cliente não atrasa.
@@ -165,6 +170,7 @@ export async function publicarNoInstagram(
 
     // 2. container pai, que carrega a legenda
     creationId = await comCollab({
+      ...selo,
       media_type: "CAROUSEL",
       children: filhos.join(","),
       caption,
@@ -172,7 +178,7 @@ export async function publicarNoInstagram(
     await aguardarContainer(o, creationId, token, o.pollImagem);
   } else {
     const principal = assets[0];
-    const params: Record<string, string> = {};
+    const params: Record<string, string> = { ...selo };
 
     if (principal.tipo === "imagem") {
       params.image_url = principal.url;
