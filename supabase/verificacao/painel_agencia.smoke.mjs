@@ -29,6 +29,8 @@ const rpc = async (nome, args) => {
     case 'posta_ai_client_feed': return { data: posts.b1.filter(p => p.status !== 'rascunho') };
     case 'posta_ai_client_colaboradores': return { data: [{ post_id:'p1', colaboradores:['pluriartproducoes','lotta'] }] };
     case 'posta_ai_client_canais_posts': case 'posta_ai_client_opcoes_tiktok': case 'posta_ai_client_redes_marca': return { data: [] };
+    case 'posta_ai_admin_avisos': return { data: [{ brand_id:'b1', iphone:2, android:1, outros:0, ultimo_aviso_em: em(-1), falhou:false }, { brand_id:'b2', iphone:0, android:0, outros:0, ultimo_aviso_em:null, falhou:false }] };
+    case 'posta_ai_client_aviso_estado': return { data: { marca:'b1', chave:'PUB', ligado:false } };
     case 'posta_ai_admin_arquivar_brand': return { data: null };
     default: return { data: null };
   }
@@ -66,6 +68,7 @@ ok(!/Gigi/.test(txt()), 'cliente arquivado fica fora da visão geral');
 ok([...d.querySelectorAll('#visao button')].some(x => /Relatório/.test(x.textContent)), 'botão de relatório quando tem dash');
 ok(d.querySelector('a[href*="cliente.html?t=tok1&agencia=1"]'), 'ver como o cliente abre em modo agência');
 ok(/Collab: @pluriartproducoes, @lotta/.test(txt()), 'collab aparece no item');
+ok(/Notificação ligada: 2 iPhone · 1 Android/.test(txt()) && /Ainda não ligou a notificação/.test(txt()), 'painel mostra quem ligou a notificação e quem não ligou');
 w.escolherGrupo('agendar'); await espera();
 ok(d.querySelector('.ag-item') && /Agendar/.test(txt()), 'grupo aprovado tem botão Agendar');
 w.trocarVisao('calendario'); await espera();
@@ -111,6 +114,7 @@ const cd = c.w.document;
 ok(cd.querySelector('.aviso-agencia'), 'cliente em modo agência mostra o aviso');
 ok(temLogo(cd), 'tela do cliente com a logo da Lotta no topo');
 ok(cd.body.classList.contains('modo-agencia'), 'classe modo-agencia');
+ok(!/notificação/i.test(cd.getElementById('app').textContent), 'modo agência não oferece ligar notificação');
 ok(cd.getElementById('sig-field').disabled, 'assinatura travada');
 ok([...cd.querySelectorAll('.pending-post textarea')].every(t => t.disabled), 'campos do post travados');
 ok(/Sai em collab com @pluriartproducoes e @lotta/.test(cd.getElementById('app').textContent), 'cliente vê o collab');

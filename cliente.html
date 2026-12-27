@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 
 <!-- PWA
      O manifest entra por script, e NÃO entra no iPhone/iPad, de propósito.
@@ -88,9 +88,12 @@ const CHAVE_TOKEN = 'aprovi_token';
 // instalado no aparelho.
 const MODO_AGENCIA = params.get('agencia') === '1';
 let TOKEN = params.get('t');
+// ?m=<id da marca> vem do toque na notificação (que nunca leva o token): o aparelho acha
+// aqui o token daquela marca, guardado quando a notificação foi ligada.
+const MARCA_AVISO = params.get('m');
 try {
   if (TOKEN && !MODO_AGENCIA) localStorage.setItem(CHAVE_TOKEN, TOKEN);
-  else if (!TOKEN) TOKEN = localStorage.getItem(CHAVE_TOKEN);
+  else if (!TOKEN) TOKEN = (MARCA_AVISO && localStorage.getItem(CHAVE_TOKEN + '_' + MARCA_AVISO)) || localStorage.getItem(CHAVE_TOKEN);
 } catch (_) { /* modo privado: segue só com o ?t= da URL */ }
 if (MODO_AGENCIA) {
   document.body.classList.add('modo-agencia');
@@ -276,7 +279,7 @@ function render(posts){
   const history = posts.filter(p => !(p.status === 'em_aprovacao' || p.status === 'ajuste_pedido'));
   const signature = posts.length ? posts[0].assinatura_padrao : '';
 
-  let html = blocoInstalar('topo');
+  let html = `<div id="aviso-topo">${blocoAviso('topo')}</div>` + blocoInstalar('topo');
 
   if(ABA !== 'calendario') html += `<div class="card" style="margin-bottom:24px;">
     <label>Assinatura padrão (aparece em todo post — edite aqui e vale pra tudo que vier depois)</label>
@@ -331,7 +334,7 @@ function render(posts){
     html += vazio('Ainda não tem nada no histórico.');
   }
 
-  html += blocoInstalar('rodape');
+  html += blocoInstalar('rodape') + `<div id="aviso-rodape">${blocoAviso('rodape')}</div>`;
 
   appEl.innerHTML = html;
   if(MODO_AGENCIA) appEl.querySelectorAll('.pending-post textarea, .pending-post input, .pending-post select').forEach(x => { x.disabled = true; });
@@ -975,6 +978,7 @@ window.addEventListener('appinstalled', () => {
   INSTALAR.promptNativo = null;
   INSTALAR.instalado = true;
   rerenderInstalar();
+  redesenharAviso();
   toast('Instalado! Agora é só abrir pelo ícone da Lotta na sua tela.');
 });
 // Vídeo só aparece se o arquivo existir (HEAD não passa pelo service worker).
@@ -1049,7 +1053,7 @@ function blocoInstalar(lugar){
       <img src="assets/apple-touch-icon.png" alt="" width="44" height="44">
       <div>
         <h4>Tenha o Lotta aprovi.ai no seu celular</h4>
-        <p class="muted">Vira um app na sua tela: abre num toque, já nos seus conteúdos, sem caçar o link no WhatsApp.</p>
+        <p class="muted">Vira um app na sua tela: abre num toque, já nos seus conteúdos, sem caçar o link no WhatsApp.${AVISO.chave ? ' E pelo app você liga a notificação que avisa quando tem conteúdo pra aprovar.' : ''}</p>
       </div>
     </div>
     ${avisoInApp}
@@ -1085,14 +1089,16 @@ function fecharInstalar(){
   const c = document.getElementById('instalar-card');
   if(c) c.remove();
   if(!appEl.querySelector('.instalar-link')){
-    appEl.insertAdjacentHTML('beforeend', blocoInstalar('rodape'));
+    document.getElementById('aviso-rodape').insertAdjacentHTML('beforebegin', blocoInstalar('rodape'));
   }
+  redesenharAviso();
 }
 function abrirInstalar(){
   try { localStorage.removeItem(CHAVE_INSTALAR); } catch(_) {}
   const link = appEl.querySelector('.instalar-link');
   if(link) link.remove();
   appEl.insertAdjacentHTML('afterbegin', blocoInstalar('topo'));
+  redesenharAviso();
   window.scrollTo({ top:0, behavior:'smooth' });
 }
 function verVideoInstalar(){
@@ -1109,7 +1115,184 @@ function verVideoInstalar(){
   document.body.appendChild(m);
 }
 
-loadFeed();
+// ---------- NOTIFICAÇÃO: "tem conteúdo pra aprovar" (27/12/2026, migration 19) ----------
+// Pedido da Luciana: o app avisa sozinho. Quem liga é o cliente, em cada celular.
+// iPhone (quase todos os clientes): só funciona no app da Tela de Início, iOS 16.4+. O nosso
+// app instalado sem manifest conta, porque a página tem a meta apple-mobile-web-app-capable.
+// Se num iPhone instalado o recurso não existir, a tela diz o que fazer (atualizar ou reinstalar).
+// Sem a migration 19, ou antes da chave nascer no servidor, AVISO.chave fica vazia e nada aparece.
+var AVISO = { chave:'', marca:'', ligado:false, ocupado:false };
+const CHAVE_AVISO_FECHADO = 'aprovi_aviso_fechado';
+function avisoFechado(){ try { return localStorage.getItem(CHAVE_AVISO_FECHADO) === '1'; } catch(_) { return false; } }
+function avisoSuportado(){ return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+function iosAntigo(){
+  const m = /OS (\d+)[_.](\d+)/.exec(navigator.userAgent || '');
+  return !!m && (+m[1] < 16 || (+m[1] === 16 && +m[2] < 4));
+}
+// promessa que não volta (acontece em navegador de dentro de outro app) não pode travar o botão
+function comPrazo(p, ms){ return Promise.race([p, new Promise((_, x) => setTimeout(() => x(new Error('demorou')), ms))]); }
+
+async function assinaturaDoAparelho(){
+  const reg = await navigator.serviceWorker.getRegistration();
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+
+async function iniciarAviso(){
+  if(MODO_AGENCIA || !TOKEN || typeof window.supabase === 'undefined') return;
+  try {
+    const sub = avisoSuportado() ? await assinaturaDoAparelho().catch(() => null) : null;
+    const { data, error } = await postaAiClient.rpc('posta_ai_client_aviso_estado', { p_token: TOKEN, p_endpoint: sub ? sub.endpoint : null });
+    if(error || !data || !data.chave) return;
+    AVISO.chave = data.chave; AVISO.marca = data.marca; AVISO.ligado = !!data.ligado;
+    let querLigado = false;
+    try { querLigado = !!localStorage.getItem(CHAVE_TOKEN + '_' + AVISO.marca); } catch(_) {}
+    // O sistema às vezes troca o endereço do aparelho sozinho. Quem já tinha ligado é
+    // religado ao abrir o app, sem perguntar de novo.
+    if(!AVISO.ligado && querLigado && avisoSuportado() && Notification.permission === 'granted'){
+      AVISO.ligado = await registrarAparelho().then(() => true, () => false);
+    }
+  } catch(_) { return; }
+  redesenharAviso();
+}
+
+async function registrarAparelho(){
+  const reg = await comPrazo(navigator.serviceWorker.ready, 10000);
+  const sub = await comPrazo(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: AVISO.chave }), 20000);
+  const k = sub.toJSON().keys;
+  const { error } = await postaAiClient.rpc('posta_ai_client_aviso_ligar', {
+    p_token: TOKEN, p_endpoint: sub.endpoint,
+    p_p256dh: k.p256dh.replace(/=+$/, ''), p_auth: k.auth.replace(/=+$/, ''),
+    p_sistema: INSTALAR.ios ? 'iphone' : INSTALAR.android ? 'android' : 'computador',
+  });
+  if(error) throw error;
+  try { localStorage.setItem(CHAVE_TOKEN + '_' + AVISO.marca, TOKEN); } catch(_) {}
+  return reg;
+}
+
+async function ligarAviso(){
+  if(AVISO.ocupado) return;
+  AVISO.ocupado = true; redesenharAviso();
+  try {
+    // tem que ser a primeira coisa depois do toque: o iPhone só pergunta em resposta direta a ele
+    const resposta = await Notification.requestPermission();
+    if(resposta === 'granted'){
+      const reg = await registrarAparelho();
+      AVISO.ligado = true;
+      // confirmação na hora, no próprio aparelho: o cliente vê como o aviso vai chegar
+      reg.showNotification('Pronto, notificação ligada', {
+        body:'É assim que a gente te avisa quando tiver conteúdo pra aprovar.', lang:'pt-BR', tag:'aprovar',
+        icon:'assets/icon-192.png', badge:'assets/notificacao-96.png', data:{ url:'' } }).catch(() => {});
+      toast('Notificação ligada!');
+    } else if(resposta !== 'denied'){
+      toast('Pra receber o aviso, toque de novo e escolha Permitir.');
+    }
+  } catch(_) {
+    toast('Não consegui ligar agora. Confira a internet e tente de novo.');
+  }
+  AVISO.ocupado = false; redesenharAviso();
+}
+
+async function desligarAviso(){
+  if(AVISO.ocupado) return;
+  AVISO.ocupado = true;
+  try {
+    const sub = await assinaturaDoAparelho();
+    // Só tira ESTA marca do servidor. A inscrição do aparelho fica: outra marca pode usar a mesma.
+    if(sub){
+      const { error } = await postaAiClient.rpc('posta_ai_client_aviso_desligar', { p_token: TOKEN, p_endpoint: sub.endpoint });
+      if(error) throw error;
+    }
+    try { localStorage.removeItem(CHAVE_TOKEN + '_' + AVISO.marca); localStorage.setItem(CHAVE_AVISO_FECHADO, '1'); } catch(_) {}
+    AVISO.ligado = false;
+    toast('Notificação desligada neste aparelho.');
+  } catch(_) { toast('Não consegui desligar, tenta de novo.'); }
+  AVISO.ocupado = false; redesenharAviso();
+}
+
+function fecharAviso(){ try { localStorage.setItem(CHAVE_AVISO_FECHADO, '1'); } catch(_) {} redesenharAviso(); }
+function abrirAviso(){
+  try { localStorage.removeItem(CHAVE_AVISO_FECHADO); } catch(_) {}
+  if(INSTALAR.ios && !INSTALAR.instalado){ abrirInstalar(); return; }
+  redesenharAviso();
+  window.scrollTo({ top:0, behavior:'smooth' });
+}
+function copiarMeuLink(){
+  const link = location.origin + location.pathname + '?t=' + encodeURIComponent(TOKEN);
+  navigator.clipboard.writeText(link).then(() => toast('Link copiado. Agora cole no Safari.'), () => toast('Não consegui copiar. Peça o link pra Luciana.'));
+}
+
+function blocoAviso(lugar){
+  if(MODO_AGENCIA || !AVISO.chave) return '';
+  const I = INSTALAR;
+  const link = (texto, acao) => `<div class="aviso-link"><button type="button" onclick="${acao}">${texto}</button></div>`;
+
+  if(AVISO.ligado){
+    return lugar === 'rodape' ? `<p class="aviso-ligado">🔔 Notificação ligada neste aparelho. <button type="button" class="btn-link" onclick="desligarAviso()">Desligar</button></p>` : '';
+  }
+  // navegador que não tem o recurso: no iPhone é porque falta instalar; no resto, nada a oferecer
+  const instalarAntes = I.ios && !I.instalado;
+  if(!avisoSuportado() && !I.ios) return '';
+  if(lugar === 'rodape') return avisoFechado() ? link('🔔 Ligar a notificação', 'abrirAviso()') : '';
+  // um convite de cada vez: primeiro instalar, depois a notificação
+  if(avisoFechado() || instalarAntes || (I.celular && !I.instalado && !instalarFechado())) return '';
+
+  const cartao = (titulo, texto, resto) => `
+  <div class="card instalar" id="aviso-card" role="region" aria-label="Notificação">
+    <div class="instalar-topo">
+      <span class="aviso-sino" aria-hidden="true">🔔</span>
+      <div><h4>${titulo}</h4><p class="muted">${texto}</p></div>
+    </div>
+    ${resto}
+  </div>`;
+  const passos = l => `<ol class="instalar-passos">${l.map(t => `<li>${t}</li>`).join('')}</ol>`;
+  const agoraNao = `<button type="button" class="btn instalar-fechar" onclick="fecharAviso()">Agora não</button>`;
+
+  if(!avisoSuportado()){
+    return iosAntigo()
+      ? cartao('Atualize o iPhone pra receber o aviso', 'A notificação precisa do iOS 16.4 ou mais novo.',
+          passos(['Abra <b>Ajustes</b>, toque em <b>Geral</b> e em <b>Atualização de Software</b>.', 'Depois de atualizar, abra este app de novo.']) + `<div class="instalar-acoes">${agoraNao}</div>`)
+      : cartao('Falta um passo pra receber o aviso', 'Este app foi instalado de um jeito antigo. Instalando de novo, a notificação funciona. Leva um minuto e você não perde nada.',
+          `<button type="button" class="btn btn-primary instalar-cta" onclick="copiarMeuLink()">1. Copiar meu link</button>` +
+          passos(['Abra o <b>Safari</b>, cole o link e abra.', 'Toque em <b>Compartilhar</b> <span class="ico">⬆︎</span> e em <b>Adicionar à Tela de Início</b>.', 'Abra o app pelo ícone novo e toque em <b>Ligar notificação</b>. O ícone antigo você pode apagar.']).replace('<ol ', '<ol start="2" ') +
+          `<div class="instalar-acoes">${agoraNao}</div>`);
+  }
+  if(Notification.permission === 'denied'){
+    return cartao('A notificação está bloqueada', 'Dá pra liberar nos ajustes do aparelho. Depois é só abrir o app de novo.',
+      passos(I.ios
+        ? ['Abra <b>Ajustes</b> e toque em <b>Notificações</b>.', 'Procure <b>Lotta aprovi</b> na lista.', 'Ligue <b>Permitir Notificações</b>.']
+        : I.android
+        ? (I.instalado
+          ? ['Segure o ícone do <b>Lotta aprovi</b> e toque em <b>Informações do app</b> (ou no ⓘ).', 'Toque em <b>Notificações</b> e ligue.']
+          : ['Toque no ícone ao lado do endereço, lá em cima.', 'Toque em <b>Permissões</b> e ligue <b>Notificações</b>.'])
+        : ['Clique no ícone ao lado do endereço do site.', 'Em <b>Notificações</b>, escolha <b>Permitir</b>.'])
+      + `<div class="instalar-acoes">${agoraNao}</div>`);
+  }
+  return cartao('Quer que o app te avise?', 'Você recebe uma notificação quando tiver conteúdo novo pra aprovar. Só isso, nada de propaganda.',
+    `<button type="button" class="btn btn-primary instalar-cta" onclick="ligarAviso()"${AVISO.ocupado ? ' disabled' : ''}>${AVISO.ocupado ? 'Ligando…' : '🔔 Ligar notificação'}</button>
+     <p class="muted aviso-dica">O ${I.ios ? 'iPhone' : I.android ? 'celular' : 'navegador'} vai perguntar se pode: toque em <b>Permitir</b>.</p>
+     <div class="instalar-acoes">${agoraNao}</div>`);
+}
+
+// Redesenha só os blocos do aviso, sem mexer no que o cliente está digitando.
+function redesenharAviso(){
+  for(const lugar of ['topo', 'rodape']){
+    const el = document.getElementById('aviso-' + lugar);
+    if(el) el.innerHTML = blocoAviso(lugar);
+  }
+  rerenderInstalar();
+}
+
+// Tocou na notificação com o app já aberto: vai pra aba certa e busca o conteúdo novo.
+// O texto que estiver sendo digitado fica guardado (rascunho automático).
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if(!e.data || e.data.tipo !== 'aviso' || MODO_AGENCIA) return;
+    if(e.data.marca && AVISO.marca && e.data.marca !== AVISO.marca){ location.href = 'cliente.html?m=' + encodeURIComponent(e.data.marca); return; }
+    ABA = 'aprovar'; loadFeed();
+  });
+}
+
+loadFeed().then(iniciarAviso);
 
 // PWA: o service worker só cacheia o app shell. Nada de Supabase passa por ele
 // (ver sw.js) — aprovar conteúdo velho seria o pior erro possível aqui.

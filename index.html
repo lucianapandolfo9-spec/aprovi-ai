@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 
 <!-- PWA -->
 <link rel="manifest" href="manifest.webmanifest">
@@ -511,7 +511,10 @@ async function doDeletePost(id){
 async function sendForApproval(id){
   const { error } = await postaAiClient.rpc('posta_ai_admin_send_for_approval', { p_post_id: id });
   if(error){ toast('Erro: '+error.message); return; }
-  toast('Enviado pra aprovação.');
+  const p = postsById[id], a = p && AVISOS && AVISOS[p._brand || currentBrand?.id];
+  toast(!a ? 'Enviado pra aprovação.'
+    : a.iphone + a.android + a.outros ? 'Enviado pra aprovação. O app avisa o cliente.'
+    : 'Enviado pra aprovação. Este cliente ainda não ligou a notificação: avise à mão.');
   loadPosts();
 }
 
@@ -802,6 +805,7 @@ async function doSchedule(id){
 var VISAO = 'geral';
 var TUDO_CARREGADO = false;
 var POSTS_TODOS = [];      // posts de todas as marcas ativas, cada um com _brand
+var AVISOS = null;         // brand_id -> quem ligou a notificação (migration 19); null = ainda não ligado no banco
 var LINKS_REL = {};        // brand_id -> link do relatório (migration 13); sem dash, não tem
 var COLLAB_POR_POST = {};  // post_id -> { proprios, final } (migration 17)
 var ERROS_MARCAS = [];
@@ -891,6 +895,7 @@ async function desenharVisao(){
 async function carregarTudo(){
   if(TUDO_CARREGADO) return;
   const ativas = brands.filter(ativa);
+  await carregarAvisos();
   const res = await Promise.all(ativas.map(async b => {
     const [posts, rel, collab] = await Promise.all([
       postaAiClient.rpc('posta_ai_admin_list_posts', { p_brand_id: b.id }),
@@ -983,6 +988,21 @@ function botaoRelatorio(b){
     : `<span class="muted sem-rel">📊 Sem relatório ligado</span>`;
 }
 
+// ---------- Notificação no celular do cliente (27/12/2026, migration 19) ----------
+// Quem não ligou ainda depende do aviso à mão: por isso aparece em cada cliente.
+async function carregarAvisos(){
+  const { data, error } = await postaAiClient.rpc('posta_ai_admin_avisos');
+  AVISOS = error || !Array.isArray(data) ? null : Object.fromEntries(data.map(a => [a.brand_id, a]));
+}
+function linhaAviso(b){
+  const a = AVISOS && AVISOS[b.id];
+  if(!a) return '';
+  const partes = [[a.iphone, 'iPhone'], [a.android, 'Android'], [a.outros, 'outro aparelho']].filter(([n]) => n).map(([n, t]) => `${n} ${t}`);
+  if(!partes.length) return `<span class="aviso-painel">🔕 Ainda não ligou a notificação: avise à mão.</span>`;
+  if(a.falhou) return `<span class="aviso-painel falhou">⚠️ O último aviso não chegou no celular: avise à mão desta vez.</span>`;
+  return `<span class="aviso-painel">🔔 Notificação ligada: ${partes.join(' · ')}${a.ultimo_aviso_em ? `. Último aviso ${dataCurta(a.ultimo_aviso_em, b.timezone)} às ${horaNoFuso(a.ultimo_aviso_em, b.timezone)}` : ''}</span>`;
+}
+
 function linhaCliente(b){
   const ps = POSTS_TODOS.filter(p => p._brand === b.id);
   const n = st => ps.filter(p => st.includes(p.status)).length;
@@ -990,6 +1010,7 @@ function linhaCliente(b){
   return `<div class="ag-cliente">
     <div class="row-between" style="gap:8px;">${chipMarca(b.id)}<span class="muted">@${esc(b.handle || '—')}</span></div>
     <div class="cliente-cont">${partes.map(([g, k]) => `<span><b>${k}</b> ${g.rotulo.toLowerCase()}</span>`).join('')}</div>
+    ${linhaAviso(b)}
     <div class="ag-acoes">
       <a class="btn btn-outline" href="${esc(linkCliente(b))}&agencia=1" target="_blank" rel="noopener">👀 Ver como o cliente</a>
       ${botaoRelatorio(b)}
@@ -1145,6 +1166,7 @@ function visaoClientes(){
   const arquivadas = brands.filter(b => !ativa(b));
   const linha = b => `<div class="ag-cliente">
     <div class="row-between" style="gap:8px;">${chipMarca(b.id)}<span class="muted">@${esc(b.handle || '—')}</span></div>
+    ${linhaAviso(b)}
     <div class="ag-acoes">
       <a class="btn btn-outline" href="${esc(linkCliente(b))}&agencia=1" target="_blank" rel="noopener">👀 Ver como o cliente</a>
       <button class="btn btn-outline" onclick="copyLink('${esc(linkCliente(b))}')">Copiar link do cliente</button>

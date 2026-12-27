@@ -316,8 +316,13 @@ video{width:100%;border-radius:10px;background:#000;display:block;}
 .instalar-acoes{display:flex;gap:10px;flex-wrap:wrap;}
 .instalar-acoes .btn{flex:1 1 160px;}
 .instalar-fechar{background:transparent;color:var(--texto-suave);}
-.instalar-link{text-align:center;margin-top:28px;}
-.instalar-link button{background:none;border:none;color:var(--amarelo);font:inherit;font-size:14px;text-decoration:underline;cursor:pointer;padding:8px;}
+.aviso-sino{flex:0 0 44px;height:44px;border-radius:11px;display:grid;place-items:center;font-size:22px;background:linear-gradient(135deg,var(--roxo-vivo),var(--roxo));}
+.aviso-dica{margin:10px 0 4px;text-align:center;font-size:13px;}
+.aviso-ligado{margin:28px 0 0;text-align:center;font-size:13.5px;color:var(--texto-suave);}
+.aviso-painel{display:block;margin-top:6px;font-size:13px;color:var(--texto-suave);}
+.aviso-painel.falhou{color:var(--vermelho);}
+.instalar-link,.aviso-link{text-align:center;margin-top:28px;}
+.instalar-link button,.aviso-link button{background:none;border:none;color:var(--amarelo);font:inherit;font-size:14px;text-decoration:underline;cursor:pointer;padding:8px;}
 .instalar-modal{position:fixed;inset:0;z-index:60;background:rgba(11,2,21,.88);
   display:flex;align-items:center;justify-content:center;
   padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));}
